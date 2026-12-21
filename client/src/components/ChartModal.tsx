@@ -12,10 +12,10 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { Bot, Loader2, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getLastBuyPrice, setLastBuyPrice } from '../lib/agentContext';
 import { api } from '../lib/api';
-import { convert, formatCompactMoney, formatPercentAbs, priceDecimals } from '../lib/format';
+import { convert, formatCompactMoney, formatPercentAbs, formatPrice, priceDecimals } from '../lib/format';
 import { marketSocket } from '../lib/socket';
 import { tickStore } from '../lib/tickStore';
 import { INTERVALS, type Candle, type CoinView, type Currency, type Interval } from '../types';
@@ -28,6 +28,7 @@ interface ChartModalProps {
   coin: CoinView;
   currency: Currency;
   usdBrl: number | null;
+  fearGreedValue?: number | null;
   onAnalyzeAporte?: (coin: CoinView) => void;
   onClose: () => void;
 }
@@ -75,7 +76,7 @@ function toVolumeData(c: Candle) {
   };
 }
 
-export function ChartModal({ coin, currency, usdBrl, onAnalyzeAporte, onClose }: ChartModalProps) {
+export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAnalyzeAporte, onClose }: ChartModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -86,6 +87,8 @@ export function ChartModal({ coin, currency, usdBrl, onAnalyzeAporte, onClose }:
   const [error, setError] = useState<string | null>(null);
   const [hovered, setHovered] = useState<Ohlc | null>(null);
   const [lastCandle, setLastCandle] = useState<Ohlc | null>(null);
+  const [priceY, setPriceY] = useState<number | null>(null);
+  const [showBalloon, setShowBalloon] = useState(true);
   const [decimals, setDecimals] = useState(2);
   const [lastBuyInput, setLastBuyInput] = useState(() => {
     const saved = getLastBuyPrice(coin.symbol, currency);
@@ -214,12 +217,23 @@ export function ChartModal({ coin, currency, usdBrl, onAnalyzeAporte, onClose }:
     setError(null);
     setLastCandle(null);
 
+    const syncCoord = (price: number) => {
+      const coord = candleRef.current?.priceToCoordinate(price);
+      if (coord != null && Number.isFinite(coord)) setPriceY(coord);
+    };
+
     const draw = (c: Candle) => {
       candleRef.current?.update(toCandleData(c));
       volumeRef.current?.update(toVolumeData(c));
       current = c;
       setLastCandle(c);
+      syncCoord(c.close);
     };
+
+    const onRangeChange = () => {
+      if (current) syncCoord(current.close);
+    };
+    chartRef.current?.timeScale().subscribeVisibleLogicalRangeChange(onRangeChange);
 
     api
       .klines(coin.symbol, interval)
@@ -241,6 +255,7 @@ export function ChartModal({ coin, currency, usdBrl, onAnalyzeAporte, onClose }:
         current = last;
         setLastCandle(last);
         ready = true;
+        requestAnimationFrame(() => syncCoord(last.close));
       })
       .catch((err: Error) => {
         if (!cancelled) setError(err.message);
@@ -290,9 +305,89 @@ export function ChartModal({ coin, currency, usdBrl, onAnalyzeAporte, onClose }:
       cancelled = true;
       offKline();
       offTrades();
+      chartRef.current?.timeScale().unsubscribeVisibleLogicalRangeChange(onRangeChange);
       marketSocket.unsubscribeKline(coin.symbol, interval);
     };
   }, [coin.symbol, interval]);
+
+  const liveInsight = useMemo(() => {
+    const liveUsd = lastCandle?.close ?? ticker?.price ?? null;
+    if (liveUsd == null || liveUsd <= 0) return null;
+    const liveDisplay = convert(liveUsd, currency, usdBrl);
+    const sig = coin.signal;
+    const points = coin.sparkline.length > 0 ? [...coin.sparkline.slice(0, -1), liveUsd] : [];
+    const low7d = points.length > 0 ? Math.min(...points) : null;
+    const high7d = points.length > 0 ? Math.max(...points) : null;
+    const rangePct = low7d != null && high7d != null && high7d > low7d ? ((liveUsd - low7d) / (high7d - low7d)) * 100 : null;
+
+    let score = 0;
+    const tags: string[] = [];
+    if (rangePct != null) {
+      if (rangePct <= 35) {
+        score += 1;
+        tags.push(`Perto da mín. 7d (${Math.round(rangePct)}%)`);
+      } else if (rangePct >= 75) {
+        score -= 1;
+        tags.push(`Perto do teto 7d (${Math.round(rangePct)}%)`);
+      }
+    }
+    if (sig?.ema50 != null) {
+      if (liveUsd < sig.ema50) {
+        score += 1;
+        tags.push('Abaixo da EMA50');
+      } else if (liveUsd > sig.ema50 * 1.03) {
+        score -= 1;
+        tags.push('Acima da EMA50');
+      }
+    }
+    if (sig?.rsi != null) {
+      if (sig.rsi < 38) {
+        score += 1;
+        tags.push(`RSI ${Math.round(sig.rsi)} (descontado)`);
+      } else if (sig.rsi > 68) {
+        score -= 2;
+        tags.push(`RSI ${Math.round(sig.rsi)} (esticado)`);
+      } else {
+        tags.push(`RSI ${Math.round(sig.rsi)}`);
+      }
+    }
+    if (fearGreedValue != null) {
+      if (fearGreedValue <= 24) {
+        score += 1;
+        tags.push(`Medo ${fearGreedValue}`);
+      } else if (fearGreedValue >= 61) {
+        score -= 1;
+        tags.push(`Ganância ${fearGreedValue}`);
+      }
+    }
+
+    const zone =
+      score >= 2
+        ? { label: 'Bom p/ aporte', dot: '🟢', border: 'border-up/45', text: 'text-up' }
+        : score <= -1
+          ? { label: 'Esticado (cautela)', dot: '🔴', border: 'border-down/45', text: 'text-down' }
+          : { label: 'Neutro / aguardar', dot: '🟡', border: 'border-accent/45', text: 'text-accent' };
+
+    const lastBuyNum = Number(lastBuyInput.replace(',', '.'));
+    let cue = '';
+    if (Number.isFinite(lastBuyNum) && lastBuyNum > 0 && liveDisplay != null) {
+      const diff = ((liveDisplay - lastBuyNum) / lastBuyNum) * 100;
+      const sign = diff > 0 ? '+' : '';
+      cue = `vs. sua compra: ${sign}${diff.toFixed(1).replace('.', ',')}% (${diff <= 0 ? 'abaixo' : 'acima'})`;
+    } else if (score < 2 && liveDisplay != null) {
+      const target = convert(sig?.ema50 && sig.ema50 < liveUsd ? sig.ema50 : liveUsd * 0.97, currency, usdBrl);
+      if (target != null) cue = `Ordem limite sugerida: ~${formatPrice(target, currency)}`;
+    } else {
+      cue = 'Favorável para aporte gradual';
+    }
+
+    return {
+      zone,
+      priceText: liveDisplay != null ? formatPrice(liveDisplay, currency) : '—',
+      summary: tags.slice(0, 3).join(' · ') || 'Acompanhando movimento ao vivo',
+      cue,
+    };
+  }, [lastCandle, ticker?.price, currency, usdBrl, coin.signal, coin.sparkline, fearGreedValue, lastBuyInput]);
 
   const legend = hovered ?? lastCandle;
   const fmt = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
@@ -398,6 +493,63 @@ export function ChartModal({ coin, currency, usdBrl, onAnalyzeAporte, onClose }:
 
         <div className="relative h-[55vh] min-h-[320px] px-2 pb-3 sm:h-[480px]">
           <div ref={containerRef} className="h-full w-full" />
+          {!loading && !error && liveInsight && priceY != null && (
+            <div
+              className="pointer-events-none absolute right-[74px] z-10 flex items-center transition-[top] duration-150 ease-out sm:right-[82px]"
+              style={{
+                top: `clamp(16px, ${Math.round(priceY)}px, calc(100% - 92px))`,
+                transform: 'translateY(-50%)',
+              }}
+            >
+              {showBalloon ? (
+                <div
+                  className={`pointer-events-auto relative max-w-[215px] rounded-xl border bg-card/90 px-3 py-2 text-[11px] shadow-xl backdrop-blur-md sm:max-w-[260px] ${liveInsight.zone.border}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`font-bold ${liveInsight.zone.text}`}>
+                      {liveInsight.zone.dot} {liveInsight.zone.label}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowBalloon(false)}
+                      title="Recolher balão"
+                      className="rounded px-1 text-[10px] text-muted hover:bg-card-hover hover:text-text"
+                    >
+                      −
+                    </button>
+                  </div>
+                  <p className="mt-0.5 font-semibold text-text tabular">{liveInsight.priceText}</p>
+                  <p className="mt-0.5 leading-snug text-muted">{liveInsight.summary}</p>
+                  <p className="mt-1 font-medium text-text/90">{liveInsight.cue}</p>
+                  {onAnalyzeAporte && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onAnalyzeAporte(coin);
+                      }}
+                      className="mt-1 text-[10px] font-semibold text-accent hover:underline"
+                    >
+                      Ver análise completa com notícias →
+                    </button>
+                  )}
+                  <span
+                    aria-hidden="true"
+                    className="absolute -right-1.5 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rotate-45 border-r border-t border-line bg-card/90"
+                  />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowBalloon(true)}
+                  title="Mostrar leitura ao vivo do agente"
+                  className={`pointer-events-auto rounded-full border bg-card/90 px-2.5 py-1 text-[11px] font-semibold shadow-md backdrop-blur-md ${liveInsight.zone.border} ${liveInsight.zone.text}`}
+                >
+                  {liveInsight.zone.dot} {liveInsight.zone.label}
+                </button>
+              )}
+            </div>
+          )}
           {loading && (
             <div className="absolute inset-0 flex items-center justify-center bg-card/60">
               <Loader2 className="animate-spin text-accent" size={28} />

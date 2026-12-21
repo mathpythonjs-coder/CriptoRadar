@@ -287,6 +287,7 @@ export default function App() {
             coin={selectedCoin}
             currency={displayCurrency}
             usdBrl={usdBrl}
+            fearGreedValue={overview.data?.fearGreed?.value ?? null}
             onAnalyzeAporte={(c) =>
               openAgent(
                 `Analise o momento de aporte para ${c.name} (${c.base})`,

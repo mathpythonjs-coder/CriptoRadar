@@ -31,19 +31,29 @@ export function NewsModal({ item, onExplainWithAgent, onClose }: NewsModalProps)
     api
       .newsArticle(item.link)
       .then((res) => {
-        if (!cancelled) setArticle(res);
+        if (cancelled) return;
+        if (!res.readModeAvailable && item.contentParagraphs && item.contentParagraphs.length >= 2) {
+          setArticle({
+            ...res,
+            contentParagraphs: item.contentParagraphs,
+            readModeAvailable: true,
+          });
+        } else {
+          setArticle(res);
+        }
       })
       .catch(() => {
         if (!cancelled) {
+          const fallbackParas = item.contentParagraphs ?? [];
           setArticle({
             title: item.title,
             source: item.source,
             publishedAt: item.publishedAt,
             imageUrl: item.image,
-            contentParagraphs: [],
+            contentParagraphs: fallbackParas,
             excerpt: item.summary,
             originalUrl: item.link,
-            readModeAvailable: false,
+            readModeAvailable: fallbackParas.length >= 2,
           });
         }
       })

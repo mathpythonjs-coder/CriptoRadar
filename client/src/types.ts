@@ -157,6 +157,7 @@ export interface NewsItem {
   score?: number;
   sentiment?: NewsSentiment;
   coins?: string[];
+  contentParagraphs?: string[];
 }
 
 export interface NewsResponse {

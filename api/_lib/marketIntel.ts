@@ -202,6 +202,7 @@ export interface NewsItem {
   score: number;
   sentiment: NewsSentiment;
   coins: string[];
+  contentParagraphs?: string[];
 }
 
 export interface NewsResponse {
@@ -305,7 +306,15 @@ function parseFeed(xml: string, source: string): NewsItem[] {
         xmlAttr(block, 'media:content', 'url'),
         xmlAttr(block, 'media:thumbnail', 'url'),
       ].find(isHttp) ?? null;
-    const summary = cleanSummary(stripTags(decode(xmlTag(block, 'description') ?? ''))).slice(0, 220);
+    const rawDesc = xmlTag(block, 'description') ?? '';
+    const summary = cleanSummary(stripTags(decode(rawDesc))).slice(0, 220);
+    const rawEncoded = xmlTag(block, 'content:encoded') ?? '';
+    const contentSource = rawEncoded || rawDesc;
+    const encodedDecoded = decode(contentSource);
+    const encodedParas = [...encodedDecoded.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
+      .map((m) => cleanSummary(stripTags(m[1])).trim())
+      .filter((p) => p.length >= 30 && !BOILERPLATE_RE.test(p))
+      .slice(0, 28);
     const score = scoreText(`${title} ${summary}`);
     items.push({
       id: link,
@@ -318,6 +327,7 @@ function parseFeed(xml: string, source: string): NewsItem[] {
       score,
       sentiment: toSentiment(score),
       coins: mentionedCoins(`${title} ${summary}`),
+      ...(encodedParas.length >= 2 ? { contentParagraphs: encodedParas } : {}),
     });
   }
   return items;
@@ -923,9 +933,11 @@ async function coinReport(coin: CoinDef): Promise<string> {
 const ALLOWED_NEWS_DOMAINS = [
   'coindesk.com',
   'cointelegraph.com',
+  'cointelegraph.com.br',
   'decrypt.co',
   'livecoins.com.br',
   'portaldobitcoin.uol.com.br',
+  'uol.com.br',
 ];
 
 function isAllowedNewsUrl(raw: string): URL | null {
@@ -1013,22 +1025,49 @@ export async function getNewsArticle(rawUrl: string): Promise<NewsArticleResult>
         (html.match(/<time[^>]+datetime=["']([^"']+)["']/i)?.[1] ?? null);
       const excerpt = cleanSummary(extractMeta(html, 'og:description') ?? extractMeta(html, 'description') ?? '');
 
-      // Isola <article> ou <main> quando existir para evitar menus/rodapés
-      const container =
+      // 1) Tenta extrair via JSON-LD (articleBody) — comum em CoinDesk/Cointelegraph/Decrypt
+      const jsonLdParagraphs: string[] = [];
+      for (const m of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+        try {
+          const parsedJson = JSON.parse(m[1].trim());
+          const nodes = Array.isArray(parsedJson) ? parsedJson : [parsedJson, ...(parsedJson['@graph'] ?? [])];
+          for (const node of nodes) {
+            if (node && typeof node.articleBody === 'string' && node.articleBody.trim().length > 120) {
+              const parts = decode(node.articleBody)
+                .split(/\r?\n+/)
+                .map((p) => p.replace(/\s+/g, ' ').trim())
+                .filter((p) => p.length >= 30 && !BOILERPLATE_RE.test(p));
+              if (parts.length > jsonLdParagraphs.length) {
+                jsonLdParagraphs.splice(0, jsonLdParagraphs.length, ...parts.slice(0, 28));
+              }
+            }
+          }
+        } catch {
+          // ignora JSON-LD malformado
+        }
+      }
+
+      // 2) Isola <article> ou <main> quando existir para evitar menus/rodapés
+      const extractFrom = (fragment: string) => {
+        const cleaned = fragment.replace(/<(script|style|noscript|nav|header|footer|aside|form|svg)\b[\s\S]*?<\/\1>/gi, ' ');
+        return [...cleaned.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
+          .map((m) => decode(m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()))
+          .filter((p) => p.length >= 30 && !BOILERPLATE_RE.test(p))
+          .slice(0, 28);
+      };
+
+      const primaryContainer =
         html.match(/<article\b[\s\S]*?<\/article>/i)?.[0] ??
         html.match(/<main\b[\s\S]*?<\/main>/i)?.[0] ??
         html;
 
-      const stripped = container
-        .replace(/<(script|style|noscript|nav|header|footer|aside|form|svg)\b[\s\S]*?<\/\1>/gi, ' ');
-
-      const rawParagraphs = [...stripped.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].map((m) =>
-        decode(m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()),
-      );
-
-      const contentParagraphs = rawParagraphs
-        .filter((p) => p.length >= 45 && !BOILERPLATE_RE.test(p))
-        .slice(0, 28);
+      let contentParagraphs = extractFrom(primaryContainer);
+      if (contentParagraphs.length < 2 && primaryContainer !== html) {
+        contentParagraphs = extractFrom(html);
+      }
+      if (jsonLdParagraphs.length > contentParagraphs.length) {
+        contentParagraphs = jsonLdParagraphs;
+      }
 
       return {
         title,
