@@ -11,8 +11,9 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
-import { Loader2, X } from 'lucide-react';
+import { Bot, Loader2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { getLastBuyPrice, setLastBuyPrice } from '../lib/agentContext';
 import { api } from '../lib/api';
 import { convert, formatCompactMoney, formatPercentAbs, priceDecimals } from '../lib/format';
 import { marketSocket } from '../lib/socket';
@@ -27,6 +28,7 @@ interface ChartModalProps {
   coin: CoinView;
   currency: Currency;
   usdBrl: number | null;
+  onAnalyzeAporte?: (coin: CoinView) => void;
   onClose: () => void;
 }
 
@@ -73,7 +75,7 @@ function toVolumeData(c: Candle) {
   };
 }
 
-export function ChartModal({ coin, currency, usdBrl, onClose }: ChartModalProps) {
+export function ChartModal({ coin, currency, usdBrl, onAnalyzeAporte, onClose }: ChartModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -85,6 +87,21 @@ export function ChartModal({ coin, currency, usdBrl, onClose }: ChartModalProps)
   const [hovered, setHovered] = useState<Ohlc | null>(null);
   const [lastCandle, setLastCandle] = useState<Ohlc | null>(null);
   const [decimals, setDecimals] = useState(2);
+  const [lastBuyInput, setLastBuyInput] = useState(() => {
+    const saved = getLastBuyPrice(coin.symbol, currency);
+    return saved != null ? String(saved) : '';
+  });
+
+  useEffect(() => {
+    const saved = getLastBuyPrice(coin.symbol, currency);
+    setLastBuyInput(saved != null ? String(saved) : '');
+  }, [coin.symbol, currency]);
+
+  const handleLastBuyChange = (raw: string) => {
+    setLastBuyInput(raw);
+    const num = Number(raw.replace(',', '.'));
+    setLastBuyPrice(coin.symbol, currency, Number.isFinite(num) && num > 0 ? num : null);
+  };
 
   const ticker = coin.ticker;
   const volatility = ticker && ticker.low > 0 ? ((ticker.high - ticker.low) / ticker.low) * 100 : null;
@@ -390,6 +407,36 @@ export function ChartModal({ coin, currency, usdBrl, onClose }: ChartModalProps)
             <div className="absolute inset-0 flex items-center justify-center bg-card/80 p-6 text-center text-sm text-down">
               Não foi possível carregar o histórico: {error}
             </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-bg/40 px-4 py-2.5 sm:px-5">
+          <label className="flex flex-wrap items-center gap-2 text-xs text-muted">
+            <span>Meu preço da última compra (opcional):</span>
+            <span className="flex items-center rounded-lg border border-line bg-bg px-2.5 py-1 text-text focus-within:border-accent">
+              <span className="mr-1.5 text-[11px] text-muted">{currency === 'BRL' ? 'R$' : 'US$'}</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={lastBuyInput}
+                onChange={(e) => handleLastBuyChange(e.target.value)}
+                placeholder={currency === 'BRL' ? 'Ex.: 256711' : 'Ex.: 45000'}
+                className="w-24 bg-transparent text-xs outline-none placeholder:text-muted/60"
+              />
+            </span>
+          </label>
+
+          {onAnalyzeAporte && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onAnalyzeAporte(coin);
+              }}
+              className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-bg transition-opacity hover:opacity-90"
+            >
+              <Bot size={14} /> Analisar momento de aporte com IA
+            </button>
           )}
         </div>
 

@@ -2,8 +2,9 @@ import { ExternalLink, Newspaper, RefreshCw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNews } from '../hooks/useNews';
 import { formatClock, formatRelativeTime } from '../lib/format';
+import type { NewsItem } from '../types';
 
-export function NewsPanel() {
+export function NewsPanel({ onSelectArticle }: { onSelectArticle?: (item: NewsItem) => void }) {
   const { data, loading, error, reload } = useNews();
   const [source, setSource] = useState<string>('all');
 
@@ -72,11 +73,10 @@ export function NewsPanel() {
         <ul>
           {items.map((item) => (
             <li key={item.id} className="border-b border-line/60">
-              <a
-                href={item.link}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group flex gap-3 p-4 transition-colors hover:bg-card-hover/50"
+              <button
+                type="button"
+                onClick={() => (onSelectArticle ? onSelectArticle(item) : window.open(item.link, '_blank', 'noopener,noreferrer'))}
+                className="group flex w-full gap-3 p-4 text-left transition-colors hover:bg-card-hover/50"
               >
                 <div className="min-w-0 flex-1">
                   <div className="mb-1 flex items-center gap-2 text-[11px]">
@@ -105,7 +105,7 @@ export function NewsPanel() {
                     className="h-16 w-20 shrink-0 rounded-md object-cover"
                   />
                 )}
-              </a>
+              </button>
             </li>
           ))}
         </ul>

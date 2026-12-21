@@ -9,16 +9,19 @@ import { CryptoTable } from './components/CryptoTable';
 import { FooterTicker } from './components/FooterTicker';
 import { Header } from './components/Header';
 import { MarketStatusCards } from './components/MarketStatusCards';
+import { NewsModal } from './components/NewsModal';
 import { NewsPanel } from './components/NewsPanel';
 import { useAlerts } from './hooks/useAlerts';
 import { useFavorites } from './hooks/useFavorites';
 import { useLiveTickers } from './hooks/useLiveTickers';
 import { useMarkets } from './hooks/useMarkets';
+import { useNews } from './hooks/useNews';
 import { usePolling } from './hooks/usePolling';
+import { buildAgentContext } from './lib/agentContext';
 import { api } from './lib/api';
 import { LearnProvider } from './lib/learn';
 import { effectiveCurrency } from './lib/format';
-import type { Category, CoinSignal, CoinView, Currency, QuickFilter, SortKey, SortState, TimeWindow } from './types';
+import type { AgentContextPayload, Category, CoinSignal, CoinView, Currency, NewsItem, QuickFilter, SortKey, SortState, TimeWindow } from './types';
 
 const OVERVIEW_EVERY_MS = 30_000;
 const SIGNALS_EVERY_MS = 60_000;
@@ -70,6 +73,7 @@ export default function App() {
   const { favorites, toggleFavorite } = useFavorites();
   const overview = usePolling(api.overview, OVERVIEW_EVERY_MS);
   const signals = usePolling(api.signals, SIGNALS_EVERY_MS);
+  const news = useNews();
   const { alerts, fired, addAlert, removeAlert, dismissFired } = useAlerts(tickers);
 
   const [currency, setCurrency] = useState<Currency>('BRL');
@@ -81,7 +85,8 @@ export default function App() {
   const [sort, setSort] = useState<SortState | null>(null);
   const [search, setSearch] = useState('');
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
-  const [agent, setAgent] = useState<{ tab: AgentTab; question: string | null; key: number } | null>(null);
+  const [selectedArticle, setSelectedArticle] = useState<NewsItem | null>(null);
+  const [agent, setAgent] = useState<{ tab: AgentTab; question: string | null; context?: AgentContextPayload; key: number } | null>(null);
 
   const signalMap = useMemo(() => {
     const map = new Map<string, CoinSignal>();
@@ -169,7 +174,11 @@ export default function App() {
 
   const selectedCoin = selectedSymbol ? coins.find((c) => c.symbol === selectedSymbol) : undefined;
   const closeModal = useCallback(() => setSelectedSymbol(null), []);
-  const openAgent = useCallback((question: string | null, tab: AgentTab = 'chat') => setAgent({ tab, question, key: Date.now() }), []);
+  const openAgent = useCallback(
+    (question: string | null, tab: AgentTab = 'chat', context?: AgentContextPayload) =>
+      setAgent({ tab, question, context, key: Date.now() }),
+    [],
+  );
   const closeAgent = useCallback(() => setAgent(null), []);
   const activeAlerts = alerts.filter((a) => a.triggeredAt == null).length;
   // Enquanto a cotação USD/BRL não chega, mostra em US$ (já disponível) em vez de "—"
@@ -257,7 +266,7 @@ export default function App() {
           </section>
 
           <aside className="min-w-0 min-[1760px]:sticky min-[1760px]:top-[88px] min-[1760px]:h-[calc(100vh-130px)]">
-            <NewsPanel />
+            <NewsPanel onSelectArticle={setSelectedArticle} />
           </aside>
         </main>
 
@@ -273,7 +282,46 @@ export default function App() {
         <AlertToasts fired={fired} onDismiss={dismissFired} />
 
         {selectedCoin && (
-          <ChartModal key={selectedCoin.symbol} coin={selectedCoin} currency={displayCurrency} usdBrl={usdBrl} onClose={closeModal} />
+          <ChartModal
+            key={selectedCoin.symbol}
+            coin={selectedCoin}
+            currency={displayCurrency}
+            usdBrl={usdBrl}
+            onAnalyzeAporte={(c) =>
+              openAgent(
+                `Analise o momento de aporte para ${c.name} (${c.base})`,
+                'chat',
+                buildAgentContext({
+                  currency: displayCurrency,
+                  usdBrl,
+                  coin: c,
+                  overview: overview.data,
+                  newsItems: news.data?.items,
+                }),
+              )
+            }
+            onClose={closeModal}
+          />
+        )}
+
+        {selectedArticle && (
+          <NewsModal
+            item={selectedArticle}
+            onExplainWithAgent={(item) =>
+              openAgent(
+                `Explique o impacto no mercado desta notícia: ${item.title}`,
+                'chat',
+                buildAgentContext({
+                  currency: displayCurrency,
+                  usdBrl,
+                  overview: overview.data,
+                  newsItems: news.data?.items,
+                  article: item,
+                }),
+              )
+            }
+            onClose={() => setSelectedArticle(null)}
+          />
         )}
 
         {agent && (
@@ -281,6 +329,15 @@ export default function App() {
             key={agent.key}
             initialTab={agent.tab}
             initialQuestion={agent.question}
+            initialContext={
+              agent.context ??
+              buildAgentContext({
+                currency: displayCurrency,
+                usdBrl,
+                overview: overview.data,
+                newsItems: news.data?.items,
+              })
+            }
             coins={coins}
             alerts={alerts}
             onAddAlert={addAlert}

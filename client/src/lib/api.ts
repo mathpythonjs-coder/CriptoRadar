@@ -1,4 +1,4 @@
-import type { AgentReply, Candle, Interval, MarketRow, NewsResponse, Overview, SignalsResponse } from '../types';
+import type { AgentContextPayload, AgentReply, Candle, Interval, MarketRow, NewsArticle, NewsResponse, Overview, SignalsResponse } from '../types';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? '/api';
 
@@ -18,13 +18,14 @@ export const api = {
       ? klinesFromBinance(symbol, interval)
       : getJson<Candle[]>(`/klines?symbol=${encodeURIComponent(symbol)}&interval=${interval}`),
   news: () => getJson<NewsResponse>('/news'),
+  newsArticle: (url: string) => getJson<NewsArticle>(`/news/article?url=${encodeURIComponent(url)}`),
   overview: () => getJson<Overview>('/overview'),
   signals: () => getJson<SignalsResponse>('/signals'),
-  agent: async (question: string): Promise<AgentReply> => {
+  agent: async (question: string, context?: AgentContextPayload): Promise<AgentReply> => {
     const res = await fetch(`${API_BASE}/agent`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({ question, context }),
     });
     const body = (await res.json().catch(() => null)) as (AgentReply & { error?: string }) | null;
     if (!res.ok || !body) throw new Error(body?.error ?? `Erro ${res.status} ao falar com o agente`);

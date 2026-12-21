@@ -1,6 +1,6 @@
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
 import { ALLOWED_SYMBOLS, FX_SYMBOL, isKlineInterval } from '../config.js';
-import { answerAgent, getMarkets, getNews, getOverview, getSignals } from '../core/marketIntel.js';
+import { answerAgent, getMarkets, getNews, getNewsArticle, getOverview, getSignals, type AgentContextPayload } from '../core/marketIntel.js';
 import { getKlines } from '../services/binanceRest.js';
 import type { BinanceStream } from '../services/binanceStream.js';
 
@@ -27,7 +27,7 @@ function agentRateLimited(ip: string): boolean {
 
 export function createApiRouter(stream: BinanceStream, clientCount: () => number): Router {
   const router = Router();
-  router.use(express.json({ limit: '4kb' }));
+  router.use(express.json({ limit: '32kb' }));
 
   router.get('/health', (_req, res) => {
     res.json({
@@ -78,6 +78,24 @@ export function createApiRouter(stream: BinanceStream, clientCount: () => number
     }),
   );
 
+  router.get(
+    '/news/article',
+    wrap(async (req, res) => {
+      const url = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+      if (!url) {
+        res.status(400).json({ error: 'Informe ?url=https://...' });
+        return;
+      }
+      try {
+        const article = await getNewsArticle(url);
+        res.set('Cache-Control', 'public, max-age=900');
+        res.json(article);
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'URL inválida.' });
+      }
+    }),
+  );
+
   // Cards do topo + rodapé: Medo & Ganância (cache 1h), Global (5 min), Futuros (30 s), Altcoin Season, Pulso
   router.get(
     '/overview',
@@ -109,8 +127,9 @@ export function createApiRouter(stream: BinanceStream, clientCount: () => number
         res.status(400).json({ error: 'Envie { "question": "sua pergunta" }.' });
         return;
       }
+      const context = req.body?.context && typeof req.body.context === 'object' ? (req.body.context as AgentContextPayload) : undefined;
       res.set('Cache-Control', 'no-store');
-      res.json(await answerAgent(question));
+      res.json(await answerAgent(question, context));
     }),
   );
 

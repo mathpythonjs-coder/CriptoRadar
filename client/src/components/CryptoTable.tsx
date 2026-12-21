@@ -145,7 +145,15 @@ const CryptoRow = memo(
         </td>
         <td className={`${cell} py-2`}>
           <div className="flex justify-end">
-            <Sparkline data={coin.sparkline} width={72} height={30} />
+            <Sparkline
+              data={
+                coin.sparkline.length > 1 && coin.ticker?.price
+                  ? [...coin.sparkline.slice(0, -1), coin.ticker.price]
+                  : coin.sparkline
+              }
+              width={72}
+              height={30}
+            />
           </div>
         </td>
         <td className="py-2 pl-1 pr-3">

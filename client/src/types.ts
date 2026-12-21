@@ -183,3 +183,51 @@ export interface SortState {
   key: SortKey;
   dir: 'asc' | 'desc';
 }
+
+export interface NewsArticle {
+  title: string;
+  source: string;
+  publishedAt: string | null;
+  imageUrl: string | null;
+  contentParagraphs: string[];
+  excerpt: string;
+  originalUrl: string;
+  readModeAvailable: boolean;
+}
+
+export interface AgentContextPayload {
+  currency?: Currency;
+  usdBrl?: number | null;
+  coin?: {
+    symbol: string;
+    base: string;
+    name: string;
+    priceUsd: number | null;
+    priceBrl: number | null;
+    change1h: number | null;
+    change4h: number | null;
+    change24h: number | null;
+    change7d: number | null;
+    high24h: number | null;
+    low24h: number | null;
+    high7d?: number | null;
+    low7d?: number | null;
+    range7dPct?: number | null;
+    rsi: number | null;
+    ema20: number | null;
+    ema50: number | null;
+    userLastBuyPrice?: number | null;
+  };
+  macro?: {
+    fearGreedValue?: number | null;
+    fearGreedLabel?: string | null;
+    longPct?: number | null;
+    shortPct?: number | null;
+    longShortRatio?: number | null;
+    openInterestUsd?: number | null;
+    marketCapUsd?: number | null;
+    btcDominance?: number | null;
+  };
+  news?: { title: string; summary: string; source: string; sentiment?: string }[];
+  article?: { title: string; source: string; summary: string };
+}

@@ -2,7 +2,7 @@ import { Bell, Bot, Loader2, Send, Trash2, X } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../lib/api';
 import { formatPrice } from '../lib/format';
-import type { CoinView, PriceAlert } from '../types';
+import type { AgentContextPayload, CoinView, PriceAlert } from '../types';
 import { INSIGHT_QUESTIONS } from './ActionBar';
 
 export type AgentTab = 'chat' | 'alerts';
@@ -10,6 +10,7 @@ export type AgentTab = 'chat' | 'alerts';
 interface AgentModalProps {
   initialTab: AgentTab;
   initialQuestion: string | null;
+  initialContext?: AgentContextPayload;
   coins: CoinView[];
   alerts: PriceAlert[];
   onAddAlert: (a: Omit<PriceAlert, 'id' | 'createdAt' | 'triggeredAt'>) => void;
@@ -54,7 +55,7 @@ function AgentText({ text }: { text: string }) {
 
 let nextId = 1;
 
-export function AgentModal({ initialTab, initialQuestion, coins, alerts, onAddAlert, onRemoveAlert, onClose }: AgentModalProps) {
+export function AgentModal({ initialTab, initialQuestion, initialContext, coins, alerts, onAddAlert, onRemoveAlert, onClose }: AgentModalProps) {
   const [tab, setTab] = useState<AgentTab>(initialTab);
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -83,7 +84,7 @@ export function AgentModal({ initialTab, initialQuestion, coins, alerts, onAddAl
     setInput('');
     setBusy(true);
     try {
-      const reply = await api.agent(q);
+      const reply = await api.agent(q, initialContext);
       setMessages((m) => [...m, { id: nextId++, role: 'agent', text: reply.answer }]);
     } catch (err) {
       setMessages((m) => [...m, { id: nextId++, role: 'agent', text: (err as Error).message, error: true }]);

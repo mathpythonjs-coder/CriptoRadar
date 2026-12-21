@@ -918,24 +918,396 @@ async function coinReport(coin: CoinDef): Promise<string> {
   return lines.join('\n');
 }
 
-export async function answerAgent(question: string): Promise<AgentReply> {
-  const q = normalize(question.slice(0, 500));
-  let body: string;
+// ======================= Modo Leitura de Notícias =======================
+
+const ALLOWED_NEWS_DOMAINS = [
+  'coindesk.com',
+  'cointelegraph.com',
+  'decrypt.co',
+  'livecoins.com.br',
+  'portaldobitcoin.uol.com.br',
+];
+
+function isAllowedNewsUrl(raw: string): URL | null {
   try {
-    const coin = findCoin(q);
-    if (/altcoin|alt season|altseason|temporada|superando|alts?\b.*btc|btc.*alts?\b/.test(q)) body = await altReport();
-    else if (coin && !/mercado|geral|todas|moedas/.test(q)) body = await coinReport(coin);
-    else if (/risco|arrisc|perig|volat|cuidado/.test(q)) body = await riskReport();
-    else if (/sobrevend|sobrecompr|oportunidade|barat|desconto|rsi|esticad/.test(q)) body = await rsiReport();
-    else if (/futur|long|short|alavanc|liquida|open interest|comprados|vendidos/.test(q)) body = await futuresReport();
-    else if (/noticia|manchete|aconteceu|news|novidade/.test(q)) body = await newsReport();
-    else if (/medo|ganancia|sentimento|humor|mercado|geral|resumo|hoje|agora/.test(q)) body = await marketReport();
-    else body = `Ainda não sei responder exatamente isso, mas aqui vai o panorama atual:\n\n${await marketReport()}`;
+    const u = new URL(raw);
+    if (u.protocol !== 'https:' || u.port !== '') return null;
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(host) || host === 'localhost') return null;
+    const ok = ALLOWED_NEWS_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
+    return ok ? u : null;
   } catch {
-    body = 'Não consegui consultar os dados agora. Tente de novo em alguns segundos.';
+    return null;
   }
+}
+
+function sourceFromHost(host: string): string {
+  const h = host.toLowerCase().replace(/^www\./, '');
+  if (h.includes('coindesk')) return 'CoinDesk';
+  if (h.includes('cointelegraph')) return 'Cointelegraph';
+  if (h.includes('decrypt')) return 'Decrypt';
+  if (h.includes('livecoins')) return 'Livecoins';
+  if (h.includes('portaldobitcoin')) return 'Portal do Bitcoin';
+  return h;
+}
+
+function extractMeta(html: string, key: string): string | null {
+  const re1 = new RegExp(`<meta[^>]+(?:property|name)=["']${key}["'][^>]+content=["']([^"']+)["']`, 'i');
+  const re2 = new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${key}["']`, 'i');
+  const m = html.match(re1) ?? html.match(re2);
+  return m ? decode(m[1]).trim() : null;
+}
+
+const BOILERPLATE_RE =
+  /^(leia mais|read more|continue reading|continue lendo|assine|inscreva-se|cadastre-se|sigam?-nos|publicidade|advertisement|cookie|aceitar|compartilhe|share this|related|veja também)/i;
+
+export interface NewsArticleResult {
+  title: string;
+  source: string;
+  publishedAt: string | null;
+  imageUrl: string | null;
+  contentParagraphs: string[];
+  excerpt: string;
+  originalUrl: string;
+  readModeAvailable: boolean;
+}
+
+export async function getNewsArticle(rawUrl: string): Promise<NewsArticleResult> {
+  const parsed = isAllowedNewsUrl(rawUrl);
+  if (!parsed) {
+    throw new Error('URL de notícia não permitida.');
+  }
+  const cleanUrl = parsed.toString();
+  const fallbackSource = sourceFromHost(parsed.hostname);
+
+  return cached(`article:${cleanUrl}`, 20 * 60_000, async () => {
+    try {
+      const res = await fetch(cleanUrl, {
+        signal: AbortSignal.timeout(7000),
+        headers: {
+          'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'accept-language': 'pt-BR,pt;q=0.9,en;q=0.8',
+        },
+      });
+      if (!res.ok || !isAllowedNewsUrl(res.url || cleanUrl)) {
+        return {
+          title: '',
+          source: fallbackSource,
+          publishedAt: null,
+          imageUrl: null,
+          contentParagraphs: [],
+          excerpt: '',
+          originalUrl: cleanUrl,
+          readModeAvailable: false,
+        };
+      }
+      const html = await res.text();
+      const title =
+        extractMeta(html, 'og:title') ??
+        extractMeta(html, 'twitter:title') ??
+        decode((html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)?.[1] ?? '').replace(/<[^>]+>/g, '')).trim();
+      const imageUrl = extractMeta(html, 'og:image') ?? extractMeta(html, 'twitter:image');
+      const publishedAt =
+        extractMeta(html, 'article:published_time') ??
+        (html.match(/<time[^>]+datetime=["']([^"']+)["']/i)?.[1] ?? null);
+      const excerpt = cleanSummary(extractMeta(html, 'og:description') ?? extractMeta(html, 'description') ?? '');
+
+      // Isola <article> ou <main> quando existir para evitar menus/rodapés
+      const container =
+        html.match(/<article\b[\s\S]*?<\/article>/i)?.[0] ??
+        html.match(/<main\b[\s\S]*?<\/main>/i)?.[0] ??
+        html;
+
+      const stripped = container
+        .replace(/<(script|style|noscript|nav|header|footer|aside|form|svg)\b[\s\S]*?<\/\1>/gi, ' ');
+
+      const rawParagraphs = [...stripped.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].map((m) =>
+        decode(m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()),
+      );
+
+      const contentParagraphs = rawParagraphs
+        .filter((p) => p.length >= 45 && !BOILERPLATE_RE.test(p))
+        .slice(0, 28);
+
+      return {
+        title,
+        source: fallbackSource,
+        publishedAt,
+        imageUrl,
+        contentParagraphs,
+        excerpt,
+        originalUrl: cleanUrl,
+        readModeAvailable: contentParagraphs.length >= 2,
+      };
+    } catch {
+      return {
+        title: '',
+        source: fallbackSource,
+        publishedAt: null,
+        imageUrl: null,
+        contentParagraphs: [],
+        excerpt: '',
+        originalUrl: cleanUrl,
+        readModeAvailable: false,
+      };
+    }
+  });
+}
+
+// ======================= Agente com IA + Termômetro de Aporte =======================
+
+export interface AgentContextPayload {
+  currency?: 'BRL' | 'USD';
+  usdBrl?: number | null;
+  coin?: {
+    symbol: string;
+    base: string;
+    name: string;
+    priceUsd: number | null;
+    priceBrl: number | null;
+    change1h: number | null;
+    change4h: number | null;
+    change24h: number | null;
+    change7d: number | null;
+    high24h: number | null;
+    low24h: number | null;
+    high7d?: number | null;
+    low7d?: number | null;
+    range7dPct?: number | null;
+    rsi: number | null;
+    ema20: number | null;
+    ema50: number | null;
+    userLastBuyPrice?: number | null;
+  };
+  macro?: {
+    fearGreedValue?: number | null;
+    fearGreedLabel?: string | null;
+    longPct?: number | null;
+    shortPct?: number | null;
+    longShortRatio?: number | null;
+    openInterestUsd?: number | null;
+    marketCapUsd?: number | null;
+    btcDominance?: number | null;
+  };
+  news?: { title: string; summary: string; source: string; sentiment?: string }[];
+  article?: { title: string; source: string; summary: string };
+}
+
+function fmtMoney(v: number | null | undefined, cur: 'BRL' | 'USD'): string {
+  if (v == null || !Number.isFinite(v)) return '—';
+  const dec = v >= 1000 ? 0 : v >= 1 ? 2 : v >= 0.01 ? 4 : 8;
+  const prefix = cur === 'BRL' ? 'R$ ' : 'US$ ';
+  return prefix + v.toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+}
+
+async function buildThermometerFallback(ctx: AgentContextPayload): Promise<string> {
+  const c = ctx.coin;
+  if (!c) return marketReport();
+
+  const cur = ctx.currency ?? 'BRL';
+  const fx = ctx.usdBrl ?? null;
+  const priceDisplay = cur === 'BRL' ? c.priceBrl ?? (c.priceUsd && fx ? c.priceUsd * fx : null) : c.priceUsd;
+
+  const ema20Display = c.ema20 != null ? (cur === 'BRL' && fx ? c.ema20 * fx : c.ema20) : null;
+  const ema50Display = c.ema50 != null ? (cur === 'BRL' && fx ? c.ema50 * fx : c.ema50) : null;
+  const low7dDisplay = c.low7d != null ? (cur === 'BRL' && fx ? c.low7d * fx : c.low7d) : null;
+  const high7dDisplay = c.high7d != null ? (cur === 'BRL' && fx ? c.high7d * fx : c.high7d) : null;
+
+  let score = 0;
+  const reasons: string[] = [];
+
+  // Pilar 1: Régua 7d + EMAs
+  if (c.range7dPct != null) {
+    if (c.range7dPct <= 35) {
+      score += 1;
+      reasons.push(`preço na parte baixa dos últimos 7 dias (${Math.round(c.range7dPct)}% da faixa)`);
+    } else if (c.range7dPct >= 75) {
+      score -= 1;
+      reasons.push(`preço perto do teto dos últimos 7 dias (${Math.round(c.range7dPct)}% da faixa)`);
+    } else {
+      reasons.push(`preço no meio da faixa dos últimos 7 dias (${Math.round(c.range7dPct)}%)`);
+    }
+  }
+  if (c.priceUsd != null && c.ema50 != null) {
+    if (c.priceUsd < c.ema50) {
+      score += 1;
+      reasons.push('abaixo da EMA50 (desconto de curto prazo)');
+    } else if (c.priceUsd > c.ema50 * 1.03) {
+      score -= 1;
+      reasons.push('bem acima da EMA50 (movimento mais esticado)');
+    }
+  }
+
+  // Pilar 2: RSI
+  if (c.rsi != null) {
+    if (c.rsi < 38) {
+      score += 1;
+      reasons.push(`RSI em ${Math.round(c.rsi)} (pressionado/descontado)`);
+    } else if (c.rsi > 68) {
+      score -= 2;
+      reasons.push(`RSI em ${Math.round(c.rsi)} (esticado/sobrecomprado)`);
+    } else {
+      reasons.push(`RSI em ${Math.round(c.rsi)} (neutro)`);
+    }
+  }
+
+  // Pilar 3: Fear & Greed
+  const fg = ctx.macro?.fearGreedValue ?? null;
+  if (fg != null) {
+    if (fg <= 24) {
+      score += 1;
+      reasons.push(`Medo & Ganância em ${fg}/100 (Medo Extremo, historicamente favorável para DCA)`);
+    } else if (fg >= 61) {
+      score -= 1;
+      reasons.push(`Medo & Ganância em ${fg}/100 (Ganância, exige cautela)`);
+    }
+  }
+
+  // Pilar 4: Notícias graves
+  const newsList = ctx.news ?? [];
+  const severeNews = newsList.find((n) =>
+    /\b(hack|exploit|ataque|golpe|fraude|falha|colapso|bloqueio)\b/i.test(`${n.title} ${n.summary}`),
+  );
+
+  let zone = '🟡 **Zona Neutra (Aporte Parcial / Aguardar Confirmação)**';
+  if (severeNews) {
+    zone = '🔴 **Zona Esticada / Cautela (Alerta em Notícia)**';
+  } else if (score >= 2) {
+    zone = '🟢 **Zona Favorável para Aporte Gradual**';
+  } else if (score <= -1) {
+    zone = '🔴 **Zona Esticada / Cautela**';
+  }
+
+  const lines: string[] = [`**Análise de Aporte — ${c.name} (${c.base})**`, ''];
+  lines.push('**1) Leitura do gráfico agora**');
+  lines.push(`• Preço atual: **${fmtMoney(priceDisplay, cur)}** (24h: ${pct(c.change24h)} · 7d: ${pct(c.change7d)})`);
+  if (low7dDisplay != null && high7dDisplay != null) {
+    lines.push(`• Régua dos últimos 7 dias: mínima ${fmtMoney(low7dDisplay, cur)} — máxima ${fmtMoney(high7dDisplay, cur)}`);
+  }
+  lines.push(`• Indicadores: RSI ${c.rsi != null ? Math.round(c.rsi) : '—'} · EMA20 ${fmtMoney(ema20Display, cur)} · EMA50 ${fmtMoney(ema50Display, cur)}`);
+  if (c.userLastBuyPrice != null && c.userLastBuyPrice > 0 && priceDisplay != null) {
+    const diff = ((priceDisplay - c.userLastBuyPrice) / c.userLastBuyPrice) * 100;
+    const status = diff <= -1 ? 'abaixo' : diff >= 1 ? 'acima' : 'próximo';
+    lines.push(`• Sua última compra (${fmtMoney(c.userLastBuyPrice, cur)}): preço atual está **${status}** (${pct(diff)}).`);
+  }
+
+  lines.push('');
+  lines.push('**2) O que as notícias explicam**');
+  if (newsList.length > 0) {
+    for (const n of newsList.slice(0, 3)) {
+      lines.push(`• ${n.title} — _${n.source}_`);
+    }
+    if (severeNews) {
+      lines.push(`• ⚠️ Atenção: notícia com termo de risco ("${severeNews.title}"). Vale aguardar antes de aportar.`);
+    }
+  } else {
+    lines.push('• Sem manchetes específicas recentes para esta moeda; o movimento acompanha o humor geral do mercado.');
+  }
+
+  lines.push('');
+  lines.push('**3) Termômetro de aporte**');
+  lines.push(`• ${zone}`);
+  if (reasons.length) lines.push(`• Motivos: ${reasons.join('; ')}.`);
+
+  if (!zone.startsWith('🟢') && priceDisplay != null) {
+    const limitLow = low7dDisplay != null ? Math.max(low7dDisplay, priceDisplay * 0.95) : priceDisplay * 0.96;
+    const limitHigh = ema50Display != null && ema50Display < priceDisplay ? ema50Display : priceDisplay * 0.975;
+    const minL = Math.min(limitLow, limitHigh);
+    const maxL = Math.max(limitLow, limitHigh);
+    lines.push(`• **Faixa educativa de Ordem Limite:** entre **${fmtMoney(minL, cur)}** e **${fmtMoney(maxL, cur)}** (para tentar pegar um recuo sem comprar no topo).`);
+  }
+
+  return lines.join('\n');
+}
+
+async function callGeminiAgent(question: string, ctx?: AgentContextPayload): Promise<string | null> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return null;
+
+  const systemPrompt = [
+    'Você é o Agente Analista do CriptoRadar, um tutor de criptomoedas em português do Brasil para iniciantes.',
+    'Use EXCLUSIVAMENTE os números e notícias reais fornecidos no contexto JSON. Nunca invente preços, porcentagens ou manchetes.',
+    'Explique de forma clara, didática e objetiva, usando **negrito** e bullets "• ".',
+    'Quando o usuário pedir análise de momento de aporte ou análise de uma moeda com dados de gráfico, siga os 4 pilares:',
+    '1) Posição no gráfico (régua dos últimos 7 dias: mínima/máxima + distância para EMA20 e EMA50).',
+    '2) Força do movimento (RSI: <38 descontado, 38-62 neutro, >68 esticado).',
+    '3) Humor do mercado (Fear & Greed: 0-24 Medo Extremo favorece DCA, 25-60 neutro, 61-100 Ganância exige cautela).',
+    '4) Filtro de notícias + referência de preço do usuário (diferenciar volatilidade normal de problema grave específico como hack/falha/bloqueio; comparar com userLastBuyPrice se informado).',
+    'Estruture análises de aporte exatamente em:',
+    '1) **Leitura do gráfico agora**',
+    '2) **O que as notícias explicam**',
+    '3) **Termômetro de aporte** — classificando como 🟢 **Zona Favorável para Aporte Gradual**, 🟡 **Zona Neutra (Aporte Parcial / Aguardar Confirmação)** ou 🔴 **Zona Esticada / Cautela**.',
+    'Se estiver 🟡 Neutro ou 🔴 Esticado, sugira uma faixa educativa de Ordem Limite baseada na mínima recente, EMAs ou preço de referência do usuário.',
+    'Se o contexto trouxer um artigo específico (article), resuma em 3 bullets curtos como aquela notícia pode impactar o mercado.',
+    'Lembre sempre de forma breve que é análise educativa e não recomendação financeira.',
+  ].join('\n');
+
+  const userPayload = JSON.stringify({ question, context: ctx ?? {} });
+
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: 'POST',
+      signal: AbortSignal.timeout(12_000),
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: 'user', parts: [{ text: userPayload }] }],
+        generationConfig: { temperature: 0.3, maxOutputTokens: 700 },
+      }),
+    },
+  );
+  if (!res.ok) return null;
+  const data = (await res.json()) as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+  };
+  const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim();
+  return text || null;
+}
+
+export async function answerAgent(question: string, context?: AgentContextPayload): Promise<AgentReply> {
+  const trimmedQ = question.slice(0, 500);
+  const q = normalize(trimmedQ);
+  const cacheKey = `agent:${q}:${context?.coin?.symbol ?? ''}:${context?.currency ?? ''}:${context?.coin?.userLastBuyPrice ?? ''}:${context?.article?.title ?? ''}`;
+
+  const body = await cached(cacheKey, 60_000, async () => {
+    try {
+      const aiText = await callGeminiAgent(trimmedQ, context);
+      if (aiText) return aiText;
+    } catch {
+      // Fallback automático para o motor local
+    }
+
+    try {
+      if (context?.article) {
+        return [
+          `**Impacto da notícia — ${context.article.source}**`,
+          `• **Manchete:** ${context.article.title}`,
+          `• **Contexto:** ${context.article.summary || 'Notícia focada em movimentação recente do mercado cripto.'}`,
+          '• **Como ler para os aportes:** Observe se o tema afeta apenas o curto prazo (volatilidade/noticiário macro) ou os fundamentos de longo prazo antes de decidir.',
+        ].join('\n');
+      }
+      if (context?.coin && /aporte|momento|comprar|entrada|termometro|analis/.test(q)) {
+        return await buildThermometerFallback(context);
+      }
+      const coin = findCoin(q);
+      if (/altcoin|alt season|altseason|temporada|superando|alts?\b.*btc|btc.*alts?\b/.test(q)) return await altReport();
+      if (coin && !/mercado|geral|todas|moedas/.test(q)) return await coinReport(coin);
+      if (/risco|arrisc|perig|volat|cuidado/.test(q)) return await riskReport();
+      if (/sobrevend|sobrecompr|oportunidade|barat|desconto|rsi|esticad/.test(q)) return await rsiReport();
+      if (/futur|long|short|alavanc|liquida|open interest|comprados|vendidos/.test(q)) return await futuresReport();
+      if (/noticia|manchete|aconteceu|news|novidade/.test(q)) return await newsReport();
+      if (/medo|ganancia|sentimento|humor|mercado|geral|resumo|hoje|agora/.test(q)) return await marketReport();
+      if (context?.coin) return await buildThermometerFallback(context);
+      return `Ainda não sei responder exatamente isso, mas aqui vai o panorama atual:\n\n${await marketReport()}`;
+    } catch {
+      return 'Não consegui consultar os dados agora. Tente de novo em alguns segundos.';
+    }
+  });
+
   return {
-    answer: `${body}\n\n${DISCLAIMER}`,
+    answer: body.includes('não é recomendação financeira') ? body : `${body}\n\n${DISCLAIMER}`,
     suggestions: SUGGESTIONS,
     generatedAt: new Date().toISOString(),
   };
