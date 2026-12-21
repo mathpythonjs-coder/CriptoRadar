@@ -1,5 +1,7 @@
 # CriptoRadar
 
+**Site:** https://criptoradar-red.vercel.app · cada push na branch `main` publica automaticamente na Vercel.
+
 Monitor de criptomoedas em tempo real: tabela estilo CoinMarketCap, gráfico de velas (lightweight-charts do TradingView), notícias reais e modo "Aprenda Investindo".
 
 ## Como funciona
