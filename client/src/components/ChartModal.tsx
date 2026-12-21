@@ -4,12 +4,10 @@ import {
   CrosshairMode,
   HistogramSeries,
   LineSeries,
-  LineStyle,
   TickMarkType,
   createChart,
   type CandlestickData,
   type IChartApi,
-  type IPriceLine,
   type ISeriesApi,
   type LineData,
   type Time,
@@ -17,7 +15,6 @@ import {
 } from 'lightweight-charts';
 import { Bot, Loader2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getLastBuyPrice, setLastBuyPrice } from '../lib/agentContext';
 import { api } from '../lib/api';
 import { convert, formatCompactMoney, formatPercentAbs, formatPrice, priceDecimals } from '../lib/format';
 import { marketSocket } from '../lib/socket';
@@ -99,7 +96,6 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
   const volumeRef = useRef<ISeriesApi<'Histogram'> | null>(null);
   const ema20Ref = useRef<ISeriesApi<'Line'> | null>(null);
   const ema50Ref = useRef<ISeriesApi<'Line'> | null>(null);
-  const buyLineRef = useRef<IPriceLine | null>(null);
 
   const [interval, setTimeframe] = useState<Interval>('1h');
   const [loading, setLoading] = useState(true);
@@ -110,21 +106,6 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
   const [showBalloon, setShowBalloon] = useState(true);
   const [showEmas, setShowEmas] = useState(true);
   const [decimals, setDecimals] = useState(2);
-  const [lastBuyInput, setLastBuyInput] = useState(() => {
-    const saved = getLastBuyPrice(coin.symbol, currency);
-    return saved != null ? String(saved) : '';
-  });
-
-  useEffect(() => {
-    const saved = getLastBuyPrice(coin.symbol, currency);
-    setLastBuyInput(saved != null ? String(saved) : '');
-  }, [coin.symbol, currency]);
-
-  const handleLastBuyChange = (raw: string) => {
-    setLastBuyInput(raw);
-    const num = Number(raw.replace(',', '.'));
-    setLastBuyPrice(coin.symbol, currency, Number.isFinite(num) && num > 0 ? num : null);
-  };
 
   const ticker = coin.ticker;
   const volatility = ticker && ticker.low > 0 ? ((ticker.high - ticker.low) / ticker.low) * 100 : null;
@@ -241,7 +222,6 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
       volumeRef.current = null;
       ema20Ref.current = null;
       ema50Ref.current = null;
-      buyLineRef.current = null;
     };
   }, []);
 
@@ -249,28 +229,6 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
     ema20Ref.current?.applyOptions({ visible: showEmas });
     ema50Ref.current?.applyOptions({ visible: showEmas });
   }, [showEmas]);
-
-  // Desenha linha pontilhada da última compra do usuário direto no gráfico
-  useEffect(() => {
-    const candles = candleRef.current;
-    if (!candles) return;
-    if (buyLineRef.current) {
-      candles.removePriceLine(buyLineRef.current);
-      buyLineRef.current = null;
-    }
-    const raw = Number(lastBuyInput.replace(',', '.'));
-    if (!Number.isFinite(raw) || raw <= 0) return;
-    const priceUsd = currency === 'BRL' ? (usdBrl && usdBrl > 0 ? raw / usdBrl : null) : raw;
-    if (priceUsd == null || !Number.isFinite(priceUsd) || priceUsd <= 0) return;
-    buyLineRef.current = candles.createPriceLine({
-      price: priceUsd,
-      color: '#F0B90B',
-      lineWidth: 1,
-      lineStyle: LineStyle.Dashed,
-      axisLabelVisible: true,
-      title: 'Minha compra',
-    });
-  }, [lastBuyInput, currency, usdBrl, loading]);
 
   // Carrega o histórico (REST) e depois acompanha o último candle ao vivo (WebSocket)
   useEffect(() => {
@@ -438,13 +396,8 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
           ? { label: 'Esticado (cautela)', dot: '🔴', border: 'border-down/45', text: 'text-down' }
           : { label: 'Neutro / aguardar', dot: '🟡', border: 'border-accent/45', text: 'text-accent' };
 
-    const lastBuyNum = Number(lastBuyInput.replace(',', '.'));
     let cue = '';
-    if (Number.isFinite(lastBuyNum) && lastBuyNum > 0 && liveDisplay != null) {
-      const diff = ((liveDisplay - lastBuyNum) / lastBuyNum) * 100;
-      const sign = diff > 0 ? '+' : '';
-      cue = `vs. sua compra: ${sign}${diff.toFixed(1).replace('.', ',')}% (${diff <= 0 ? 'abaixo' : 'acima'})`;
-    } else if (score < 2 && liveDisplay != null) {
+    if (score < 2 && liveDisplay != null) {
       const target = convert(sig?.ema50 && sig.ema50 < liveUsd ? sig.ema50 : liveUsd * 0.97, currency, usdBrl);
       if (target != null) cue = `Ordem limite sugerida: ~${formatPrice(target, currency)}`;
     } else {
@@ -457,7 +410,7 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
       summary: tags.slice(0, 3).join(' · ') || 'Acompanhando movimento ao vivo',
       cue,
     };
-  }, [lastCandle, ticker?.price, currency, usdBrl, coin.signal, coin.sparkline, fearGreedValue, lastBuyInput]);
+  }, [lastCandle, ticker?.price, currency, usdBrl, coin.signal, coin.sparkline, fearGreedValue]);
 
   const legend = hovered ?? lastCandle;
   const fmt = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
@@ -680,26 +633,10 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-bg/40 px-4 py-2.5 sm:px-5">
-          <label className="flex flex-wrap items-center gap-2 text-xs text-muted">
-            <span>Meu preço da última compra (opcional):</span>
-            <span className="flex items-center rounded-lg border border-line bg-bg px-2.5 py-1 text-text focus-within:border-accent">
-              <span className="mr-1.5 text-[11px] text-muted">{currency === 'BRL' ? 'R$' : 'US$'}</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={lastBuyInput}
-                onChange={(e) => handleLastBuyChange(e.target.value)}
-                placeholder={(() => {
-                  const refDisplay = convert(ticker?.price ?? coin.priceUsdRef ?? null, currency, usdBrl);
-                  if (refDisplay == null || refDisplay <= 0) return currency === 'BRL' ? 'Ex.: 100' : 'Ex.: 20';
-                  const d = priceDecimals(refDisplay);
-                  return `Ex.: ${Number(refDisplay.toFixed(d))}`;
-                })()}
-                className="w-24 bg-transparent text-xs outline-none placeholder:text-muted/60"
-              />
-            </span>
-          </label>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2.5 sm:px-5">
+          <p className="text-[11px] text-muted">
+            Legenda: A = abertura · M = máxima · m = mínima · F = fechamento. Valores do gráfico em USDT. Dados: Binance.
+          </p>
 
           {onAnalyzeAporte && (
             <button
@@ -708,16 +645,12 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
                 onClose();
                 onAnalyzeAporte(coin);
               }}
-              className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-bg transition-opacity hover:opacity-90"
+              className="ml-auto flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-bg transition-opacity hover:opacity-90"
             >
               <Bot size={14} /> Analisar momento de aporte com IA
             </button>
           )}
         </div>
-
-        <p className="border-t border-line px-5 py-2 text-[11px] text-muted">
-          Legenda: A = abertura · M = máxima · m = mínima · F = fechamento. Valores do gráfico em USDT. Dados: Binance.
-        </p>
       </div>
     </div>
   );
