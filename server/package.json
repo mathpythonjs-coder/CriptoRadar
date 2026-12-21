@@ -1,0 +1,30 @@
+{
+  "name": "criptoradar-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Servidor de tempo real do CriptoRadar: Binance WebSocket, CoinGecko e notícias com cache",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^4.22.3",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^4.17.25",
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}

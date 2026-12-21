@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm --prefix client install",
+  "buildCommand": "cd client && VITE_DIRECT_BINANCE=1 npx vite build",
+  "outputDirectory": "client/dist",
+  "regions": [
+    "gru1"
+  ],
+  "functions": {
+    "api/**/*.ts": {
+      "maxDuration": 20
+    }
+  }
+}

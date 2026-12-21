@@ -1,0 +1,402 @@
+import {
+  CandlestickSeries,
+  ColorType,
+  CrosshairMode,
+  HistogramSeries,
+  TickMarkType,
+  createChart,
+  type CandlestickData,
+  type IChartApi,
+  type ISeriesApi,
+  type Time,
+  type UTCTimestamp,
+} from 'lightweight-charts';
+import { Loader2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { api } from '../lib/api';
+import { convert, formatCompactMoney, formatPercentAbs, priceDecimals } from '../lib/format';
+import { marketSocket } from '../lib/socket';
+import { tickStore } from '../lib/tickStore';
+import { INTERVALS, type Candle, type CoinView, type Currency, type Interval } from '../types';
+import { ChangeBadge } from './ChangeBadge';
+import { CoinIcon } from './CoinIcon';
+import { PriceCell } from './PriceCell';
+import { Term } from './Term';
+
+interface ChartModalProps {
+  coin: CoinView;
+  currency: Currency;
+  usdBrl: number | null;
+  onClose: () => void;
+}
+
+const COLORS = {
+  bg: '#1E2329',
+  grid: '#2B3139',
+  text: '#848E9C',
+  up: '#0ECB81',
+  down: '#F6465D',
+};
+
+const INTERVAL_LABEL: Record<Interval, string> = {
+  '1m': '1 minuto',
+  '5m': '5 minutos',
+  '15m': '15 minutos',
+  '1h': '1 hora',
+  '4h': '4 horas',
+  '1d': '1 dia',
+};
+
+type Ohlc = Pick<Candle, 'open' | 'high' | 'low' | 'close'>;
+
+const INTERVAL_SECONDS: Record<Interval, number> = {
+  '1m': 60,
+  '5m': 300,
+  '15m': 900,
+  '1h': 3600,
+  '4h': 14400,
+  '1d': 86400,
+};
+
+const toTime = (seconds: number) => seconds as UTCTimestamp;
+const toDate = (time: Time) => new Date((time as number) * 1000);
+
+function toCandleData(c: Candle): CandlestickData<UTCTimestamp> {
+  return { time: toTime(c.time), open: c.open, high: c.high, low: c.low, close: c.close };
+}
+
+function toVolumeData(c: Candle) {
+  return {
+    time: toTime(c.time),
+    value: c.volume,
+    color: c.close >= c.open ? 'rgba(14, 203, 129, 0.45)' : 'rgba(246, 70, 93, 0.45)',
+  };
+}
+
+export function ChartModal({ coin, currency, usdBrl, onClose }: ChartModalProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const candleRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const volumeRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+
+  const [interval, setTimeframe] = useState<Interval>('1h');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<Ohlc | null>(null);
+  const [lastCandle, setLastCandle] = useState<Ohlc | null>(null);
+  const [decimals, setDecimals] = useState(2);
+
+  const ticker = coin.ticker;
+  const volatility = ticker && ticker.low > 0 ? ((ticker.high - ticker.low) / ticker.low) * 100 : null;
+
+  // Fecha com ESC e trava a rolagem da página por trás do modal
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [onClose]);
+
+  // Cria o gráfico uma vez
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const chart = createChart(el, {
+      autoSize: true,
+      layout: {
+        background: { type: ColorType.Solid, color: COLORS.bg },
+        textColor: COLORS.text,
+        fontFamily: 'Inter, system-ui, sans-serif',
+      },
+      grid: {
+        vertLines: { color: COLORS.grid },
+        horzLines: { color: COLORS.grid },
+      },
+      crosshair: { mode: CrosshairMode.Normal },
+      rightPriceScale: { borderColor: COLORS.grid },
+      timeScale: {
+        borderColor: COLORS.grid,
+        timeVisible: true,
+        secondsVisible: false,
+        tickMarkFormatter: (time: Time, type: TickMarkType) => {
+          const d = toDate(time);
+          switch (type) {
+            case TickMarkType.Year:
+              return String(d.getFullYear());
+            case TickMarkType.Month:
+              return d.toLocaleDateString('pt-BR', { month: 'short' });
+            case TickMarkType.DayOfMonth:
+              return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+            default:
+              return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+          }
+        },
+      },
+      localization: {
+        locale: 'pt-BR',
+        timeFormatter: (time: Time) =>
+          toDate(time).toLocaleString('pt-BR', {
+            day: '2-digit',
+            month: '2-digit',
+            year: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+      },
+    });
+
+    const candles = chart.addSeries(CandlestickSeries, {
+      upColor: COLORS.up,
+      downColor: COLORS.down,
+      borderVisible: false,
+      wickUpColor: COLORS.up,
+      wickDownColor: COLORS.down,
+    });
+    candles.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.26 } });
+
+    const volume = chart.addSeries(HistogramSeries, {
+      priceFormat: { type: 'volume' },
+      priceScaleId: '',
+      lastValueVisible: false,
+      priceLineVisible: false,
+    });
+    volume.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+
+    chart.subscribeCrosshairMove((param) => {
+      const data = param.seriesData.get(candles) as CandlestickData | undefined;
+      setHovered(data ? { open: data.open, high: data.high, low: data.low, close: data.close } : null);
+    });
+
+    chartRef.current = chart;
+    candleRef.current = candles;
+    volumeRef.current = volume;
+
+    return () => {
+      chart.remove();
+      chartRef.current = null;
+      candleRef.current = null;
+      volumeRef.current = null;
+    };
+  }, []);
+
+  // Carrega o histórico (REST) e depois acompanha o último candle ao vivo (WebSocket)
+  useEffect(() => {
+    let cancelled = false;
+    let ready = false;
+    /** Candle atual montado com histórico + kline + cada negócio (@trade) */
+    let current: Candle | null = null;
+    let lastTradeTime = 0;
+    const bucketSeconds = INTERVAL_SECONDS[interval];
+
+    setLoading(true);
+    setError(null);
+    setLastCandle(null);
+
+    const draw = (c: Candle) => {
+      candleRef.current?.update(toCandleData(c));
+      volumeRef.current?.update(toVolumeData(c));
+      current = c;
+      setLastCandle(c);
+    };
+
+    api
+      .klines(coin.symbol, interval)
+      .then((data) => {
+        const candles = candleRef.current;
+        const volume = volumeRef.current;
+        const chart = chartRef.current;
+        if (cancelled || !candles || !volume || !chart || data.length === 0) return;
+
+        const last = data[data.length - 1];
+        const d = priceDecimals(last.close);
+        setDecimals(d);
+        candles.applyOptions({ priceFormat: { type: 'price', precision: d, minMove: 1 / 10 ** d } });
+
+        candles.setData(data.map(toCandleData));
+        volume.setData(data.map(toVolumeData));
+        chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, data.length - 140), to: data.length + 4 });
+
+        current = last;
+        setLastCandle(last);
+        ready = true;
+      })
+      .catch((err: Error) => {
+        if (!cancelled) setError(err.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    // Kline oficial (~a cada 2s): traz o volume exato. O preço de fechamento só é aceito
+    // se for mais novo que o último negócio já desenhado.
+    marketSocket.subscribeKline(coin.symbol, interval);
+    const offKline = marketSocket.onMessage((msg) => {
+      if (msg.type !== 'kline' || msg.symbol !== coin.symbol || msg.interval !== interval) return;
+      if (!ready || !current || msg.candle.time < current.time) return;
+      const k = msg.candle;
+      if (k.time === current.time) {
+        const tradeIsNewer = lastTradeTime > msg.eventTime;
+        draw({
+          ...k,
+          high: Math.max(k.high, current.high),
+          low: Math.min(k.low, current.low),
+          close: tradeIsNewer ? current.close : k.close,
+        });
+      } else {
+        draw(k);
+      }
+    });
+
+    // Cada negócio (@trade) move o último candle na hora, no ritmo dos frames do tickStore
+    const offTrades = tickStore.subscribe(() => {
+      if (!ready || !current) return;
+      const t = tickStore.getLive(coin.symbol);
+      if (!t || !t.tradeTime || t.tradeTime <= lastTradeTime) return;
+      lastTradeTime = t.tradeTime;
+      const bucket = Math.floor(t.tradeTime / 1000 / bucketSeconds) * bucketSeconds;
+      if (bucket < current.time) return;
+      if (bucket === current.time) {
+        if (t.price === current.close) return;
+        draw({ ...current, close: t.price, high: Math.max(current.high, t.price), low: Math.min(current.low, t.price) });
+      } else {
+        // Virou o período: abre o candle novo antes mesmo do kline chegar
+        draw({ time: bucket, open: t.price, high: t.price, low: t.price, close: t.price, volume: 0, closed: false });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      offKline();
+      offTrades();
+      marketSocket.unsubscribeKline(coin.symbol, interval);
+    };
+  }, [coin.symbol, interval]);
+
+  const legend = hovered ?? lastCandle;
+  const fmt = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+
+  const stats = [
+    { term: 'high24h' as const, label: 'Máxima 24h', value: ticker ? <PriceCell usd={ticker.high} usdBrl={usdBrl} currency={currency} showSecondary={false} /> : '—' },
+    { term: 'low24h' as const, label: 'Mínima 24h', value: ticker ? <PriceCell usd={ticker.low} usdBrl={usdBrl} currency={currency} showSecondary={false} /> : '—' },
+    { term: 'volume24h' as const, label: 'Volume 24h', value: formatCompactMoney(convert(ticker?.quoteVolume, currency, usdBrl), currency) },
+    { term: 'marketCap' as const, label: 'Market Cap', value: formatCompactMoney(convert(coin.liveMarketCap, currency, usdBrl), currency) },
+    { term: 'volatility' as const, label: 'Volatilidade 24h', value: formatPercentAbs(volatility) },
+  ];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-6"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Gráfico de ${coin.name}`}
+    >
+      <div className="flex max-h-[100dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-2xl sm:rounded-2xl">
+        <header className="flex flex-wrap items-start gap-4 border-b border-line p-4 sm:p-5">
+          <div className="flex items-center gap-3">
+            <CoinIcon image={coin.image} base={coin.base} size={40} />
+            <div>
+              <h2 className="text-lg font-bold">
+                {coin.name} <span className="text-sm font-medium text-muted">{coin.base}</span>
+              </h2>
+              <Term term="pair" className="text-xs text-muted">
+                Par {coin.base}/USDT · Binance
+              </Term>
+            </div>
+          </div>
+
+          <div className="flex items-end gap-3">
+            {ticker && <PriceCell usd={ticker.price} usdBrl={usdBrl} currency={currency} size="lg" />}
+            <ChangeBadge value={ticker?.changePercent} className="mb-5 text-sm" />
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar"
+            className="ml-auto rounded-lg p-2 text-muted transition-colors hover:bg-card-hover hover:text-text"
+          >
+            <X size={20} />
+          </button>
+        </header>
+
+        <div className="grid grid-cols-2 gap-px border-b border-line bg-line sm:grid-cols-5">
+          {stats.map((s) => (
+            <div key={s.label} className="bg-card px-4 py-3">
+              <p className="mb-1 text-[11px] text-muted">
+                <Term term={s.term}>{s.label}</Term>
+              </p>
+              <div className="tabular text-sm font-semibold [&>div]:items-start [&_span]:px-0">{s.value}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
+          <Term term="timeframe" className="text-xs text-muted">
+            Tempo gráfico
+          </Term>
+          <div className="flex rounded-lg bg-bg p-1">
+            {INTERVALS.map((i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => setTimeframe(i)}
+                aria-pressed={interval === i}
+                title={`Cada vela = ${INTERVAL_LABEL[i]}`}
+                className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                  interval === i ? 'bg-card-hover text-accent' : 'text-muted hover:text-text'
+                }`}
+              >
+                {i}
+              </button>
+            ))}
+          </div>
+
+          <Term term="candlestick" className="text-xs text-muted">
+            O que é candlestick?
+          </Term>
+
+          {legend && (
+            <div className="tabular ml-auto flex gap-3 text-xs">
+              <span className="text-muted">
+                A <span className="text-text">{fmt(legend.open)}</span>
+              </span>
+              <span className="text-muted">
+                M <span className="text-up">{fmt(legend.high)}</span>
+              </span>
+              <span className="text-muted">
+                m <span className="text-down">{fmt(legend.low)}</span>
+              </span>
+              <span className="text-muted">
+                F <span className={legend.close >= legend.open ? 'text-up' : 'text-down'}>{fmt(legend.close)}</span>
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="relative h-[55vh] min-h-[320px] px-2 pb-3 sm:h-[480px]">
+          <div ref={containerRef} className="h-full w-full" />
+          {loading && (
+            <div className="absolute inset-0 flex items-center justify-center bg-card/60">
+              <Loader2 className="animate-spin text-accent" size={28} />
+            </div>
+          )}
+          {error && (
+            <div className="absolute inset-0 flex items-center justify-center bg-card/80 p-6 text-center text-sm text-down">
+              Não foi possível carregar o histórico: {error}
+            </div>
+          )}
+        </div>
+
+        <p className="border-t border-line px-5 py-2 text-[11px] text-muted">
+          Legenda: A = abertura · M = máxima · m = mínima · F = fechamento. Valores do gráfico em USDT. Dados: Binance.
+        </p>
+      </div>
+    </div>
+  );
+}
