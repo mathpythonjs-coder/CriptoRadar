@@ -3,11 +3,15 @@ import {
   ColorType,
   CrosshairMode,
   HistogramSeries,
+  LineSeries,
+  LineStyle,
   TickMarkType,
   createChart,
   type CandlestickData,
   type IChartApi,
+  type IPriceLine,
   type ISeriesApi,
+  type LineData,
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
@@ -76,11 +80,26 @@ function toVolumeData(c: Candle) {
   };
 }
 
+function calcEmaSeries(data: Candle[], period: number): LineData<UTCTimestamp>[] {
+  if (data.length < period) return [];
+  const k = 2 / (period + 1);
+  let ema = data.slice(0, period).reduce((sum, c) => sum + c.close, 0) / period;
+  const out: LineData<UTCTimestamp>[] = [{ time: toTime(data[period - 1].time), value: ema }];
+  for (let i = period; i < data.length; i += 1) {
+    ema = data[i].close * k + ema * (1 - k);
+    out.push({ time: toTime(data[i].time), value: ema });
+  }
+  return out;
+}
+
 export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAnalyzeAporte, onClose }: ChartModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const volumeRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+  const ema20Ref = useRef<ISeriesApi<'Line'> | null>(null);
+  const ema50Ref = useRef<ISeriesApi<'Line'> | null>(null);
+  const buyLineRef = useRef<IPriceLine | null>(null);
 
   const [interval, setTimeframe] = useState<Interval>('1h');
   const [loading, setLoading] = useState(true);
@@ -89,6 +108,7 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
   const [lastCandle, setLastCandle] = useState<Ohlc | null>(null);
   const [priceY, setPriceY] = useState<number | null>(null);
   const [showBalloon, setShowBalloon] = useState(true);
+  const [showEmas, setShowEmas] = useState(true);
   const [decimals, setDecimals] = useState(2);
   const [lastBuyInput, setLastBuyInput] = useState(() => {
     const saved = getLastBuyPrice(coin.symbol, currency);
@@ -187,6 +207,22 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
     });
     volume.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
 
+    const ema20 = chart.addSeries(LineSeries, {
+      color: '#F0B90B',
+      lineWidth: 1,
+      priceLineVisible: false,
+      lastValueVisible: false,
+      crosshairMarkerVisible: false,
+    });
+
+    const ema50 = chart.addSeries(LineSeries, {
+      color: '#38BDF8',
+      lineWidth: 1,
+      priceLineVisible: false,
+      lastValueVisible: false,
+      crosshairMarkerVisible: false,
+    });
+
     chart.subscribeCrosshairMove((param) => {
       const data = param.seriesData.get(candles) as CandlestickData | undefined;
       setHovered(data ? { open: data.open, high: data.high, low: data.low, close: data.close } : null);
@@ -195,14 +231,46 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
     chartRef.current = chart;
     candleRef.current = candles;
     volumeRef.current = volume;
+    ema20Ref.current = ema20;
+    ema50Ref.current = ema50;
 
     return () => {
       chart.remove();
       chartRef.current = null;
       candleRef.current = null;
       volumeRef.current = null;
+      ema20Ref.current = null;
+      ema50Ref.current = null;
+      buyLineRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    ema20Ref.current?.applyOptions({ visible: showEmas });
+    ema50Ref.current?.applyOptions({ visible: showEmas });
+  }, [showEmas]);
+
+  // Desenha linha pontilhada da última compra do usuário direto no gráfico
+  useEffect(() => {
+    const candles = candleRef.current;
+    if (!candles) return;
+    if (buyLineRef.current) {
+      candles.removePriceLine(buyLineRef.current);
+      buyLineRef.current = null;
+    }
+    const raw = Number(lastBuyInput.replace(',', '.'));
+    if (!Number.isFinite(raw) || raw <= 0) return;
+    const priceUsd = currency === 'BRL' ? (usdBrl && usdBrl > 0 ? raw / usdBrl : null) : raw;
+    if (priceUsd == null || !Number.isFinite(priceUsd) || priceUsd <= 0) return;
+    buyLineRef.current = candles.createPriceLine({
+      price: priceUsd,
+      color: '#F0B90B',
+      lineWidth: 1,
+      lineStyle: LineStyle.Dashed,
+      axisLabelVisible: true,
+      title: 'Minha compra',
+    });
+  }, [lastBuyInput, currency, usdBrl, loading]);
 
   // Carrega o histórico (REST) e depois acompanha o último candle ao vivo (WebSocket)
   useEffect(() => {
@@ -250,6 +318,8 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
 
         candles.setData(data.map(toCandleData));
         volume.setData(data.map(toVolumeData));
+        ema20Ref.current?.setData(calcEmaSeries(data, 20));
+        ema50Ref.current?.setData(calcEmaSeries(data, 50));
         chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, data.length - 140), to: data.length + 4 });
 
         current = last;
@@ -473,6 +543,19 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
             O que é candlestick?
           </Term>
 
+          <button
+            type="button"
+            onClick={() => setShowEmas((v) => !v)}
+            aria-pressed={showEmas}
+            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+              showEmas ? 'border-accent/40 bg-accent/10 text-text' : 'border-line text-muted hover:text-text'
+            }`}
+          >
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#F0B90B]" />
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#38BDF8]" />
+            Médias (EMA20/50)
+          </button>
+
           {legend && (
             <div className="tabular ml-auto flex gap-3 text-xs">
               <span className="text-muted">
@@ -491,8 +574,8 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
           )}
         </div>
 
-        <div className="flex flex-col md:flex-row">
-          <div className="relative h-[50vh] min-h-[300px] min-w-0 flex-1 px-2 pb-3 sm:h-[480px]">
+        <div className="flex flex-col overflow-y-auto md:flex-row md:overflow-visible">
+          <div className="relative h-[300px] shrink-0 px-2 pb-3 sm:h-[380px] md:h-[480px] md:min-w-0 md:flex-1">
             <div ref={containerRef} className="h-full w-full" />
             {loading && (
               <div className="absolute inset-0 flex items-center justify-center bg-card/60">
@@ -514,7 +597,7 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
                   <div
                     className="absolute inset-x-3 transition-[top] duration-150 ease-out"
                     style={{
-                      top: `clamp(72px, ${Math.round(priceY)}px, calc(100% - 76px))`,
+                      top: `clamp(92px, ${Math.round(priceY)}px, calc(100% - 104px))`,
                       transform: 'translateY(-50%)',
                     }}
                   >
@@ -580,6 +663,18 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
                 <p className="mt-0.5 text-muted">
                   {liveInsight.summary} · <span className="text-text/90">{liveInsight.cue}</span>
                 </p>
+                {onAnalyzeAporte && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onAnalyzeAporte(coin);
+                    }}
+                    className="mt-1 text-[10px] font-semibold text-accent hover:underline"
+                  >
+                    Ver análise completa com notícias →
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -595,7 +690,12 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
                 inputMode="decimal"
                 value={lastBuyInput}
                 onChange={(e) => handleLastBuyChange(e.target.value)}
-                placeholder={currency === 'BRL' ? 'Ex.: 256711' : 'Ex.: 45000'}
+                placeholder={(() => {
+                  const refDisplay = convert(ticker?.price ?? coin.priceUsdRef ?? null, currency, usdBrl);
+                  if (refDisplay == null || refDisplay <= 0) return currency === 'BRL' ? 'Ex.: 100' : 'Ex.: 20';
+                  const d = priceDecimals(refDisplay);
+                  return `Ex.: ${Number(refDisplay.toFixed(d))}`;
+                })()}
                 className="w-24 bg-transparent text-xs outline-none placeholder:text-muted/60"
               />
             </span>

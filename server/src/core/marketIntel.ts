@@ -312,7 +312,7 @@ function parseFeed(xml: string, source: string): NewsItem[] {
     const contentSource = rawEncoded || rawDesc;
     const encodedDecoded = decode(contentSource);
     const encodedParas = [...encodedDecoded.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
-      .map((m) => cleanSummary(stripTags(m[1])).trim())
+      .map((m) => cleanSummary(stripTags(m[1])).replace(/\s+([.,;:!?])/g, '$1').trim())
       .filter((p) => p.length >= 30 && !BOILERPLATE_RE.test(p))
       .slice(0, 28);
     const score = scoreText(`${title} ${summary}`);
@@ -1051,7 +1051,12 @@ export async function getNewsArticle(rawUrl: string): Promise<NewsArticleResult>
       const extractFrom = (fragment: string) => {
         const cleaned = fragment.replace(/<(script|style|noscript|nav|header|footer|aside|form|svg)\b[\s\S]*?<\/\1>/gi, ' ');
         return [...cleaned.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
-          .map((m) => decode(m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()))
+          .map((m) =>
+            decode(m[1].replace(/<[^>]+>/g, ' '))
+              .replace(/\s+/g, ' ')
+              .replace(/\s+([.,;:!?])/g, '$1')
+              .trim(),
+          )
           .filter((p) => p.length >= 30 && !BOILERPLATE_RE.test(p))
           .slice(0, 28);
       };

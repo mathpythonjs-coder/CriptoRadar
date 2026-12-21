@@ -6,7 +6,7 @@ import type { NewsArticle, NewsItem } from '../types';
 
 interface NewsModalProps {
   item: NewsItem;
-  onExplainWithAgent: (item: NewsItem) => void;
+  onExplainWithAgent: (item: NewsItem, fullExcerpt?: string) => void;
   onClose: () => void;
 }
 
@@ -146,8 +146,10 @@ export function NewsModal({ item, onExplainWithAgent, onClose }: NewsModalProps)
           <button
             type="button"
             onClick={() => {
+              const richText =
+                paragraphs.length > 0 ? paragraphs.slice(0, 5).join('\n\n') : excerpt;
               onClose();
-              onExplainWithAgent(item);
+              onExplainWithAgent(item, richText);
             }}
             className="flex items-center gap-1.5 rounded-lg bg-accent/15 px-3 py-2 text-xs font-semibold text-accent transition-colors hover:bg-accent/25"
           >

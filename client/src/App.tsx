@@ -308,7 +308,7 @@ export default function App() {
         {selectedArticle && (
           <NewsModal
             item={selectedArticle}
-            onExplainWithAgent={(item) =>
+            onExplainWithAgent={(item, richText) =>
               openAgent(
                 `Explique o impacto no mercado desta notícia: ${item.title}`,
                 'chat',
@@ -317,7 +317,7 @@ export default function App() {
                   usdBrl,
                   overview: overview.data,
                   newsItems: news.data?.items,
-                  article: item,
+                  article: richText ? { ...item, summary: richText } : item,
                 }),
               )
             }
