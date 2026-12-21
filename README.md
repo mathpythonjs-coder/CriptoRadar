@@ -4,7 +4,7 @@
 
 Monitor de criptomoedas em tempo real: tabela estilo CoinMarketCap, gráfico de velas (lightweight-charts do TradingView), notícias reais e modo "Aprenda Investindo".
 
-## Como funciona
+## Como funciona:
 
 ```
 Binance WebSocket ──► server (Node) ──► WebSocket próprio ──► navegadores
