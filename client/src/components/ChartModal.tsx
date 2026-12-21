@@ -491,74 +491,97 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
           )}
         </div>
 
-        <div className="relative h-[55vh] min-h-[320px] px-2 pb-3 sm:h-[480px]">
-          <div ref={containerRef} className="h-full w-full" />
-          {!loading && !error && liveInsight && priceY != null && (
-            <div
-              className="pointer-events-none absolute right-[74px] z-10 flex items-center transition-[top] duration-150 ease-out sm:right-[82px]"
-              style={{
-                top: `clamp(16px, ${Math.round(priceY)}px, calc(100% - 92px))`,
-                transform: 'translateY(-50%)',
-              }}
-            >
-              {showBalloon ? (
-                <div
-                  className={`pointer-events-auto relative max-w-[215px] rounded-xl border bg-card/90 px-3 py-2 text-[11px] shadow-xl backdrop-blur-md sm:max-w-[260px] ${liveInsight.zone.border}`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={`font-bold ${liveInsight.zone.text}`}>
-                      {liveInsight.zone.dot} {liveInsight.zone.label}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowBalloon(false)}
-                      title="Recolher balão"
-                      className="rounded px-1 text-[10px] text-muted hover:bg-card-hover hover:text-text"
-                    >
-                      −
-                    </button>
+        <div className="flex flex-col md:flex-row">
+          <div className="relative h-[50vh] min-h-[300px] min-w-0 flex-1 px-2 pb-3 sm:h-[480px]">
+            <div ref={containerRef} className="h-full w-full" />
+            {loading && (
+              <div className="absolute inset-0 flex items-center justify-center bg-card/60">
+                <Loader2 className="animate-spin text-accent" size={28} />
+              </div>
+            )}
+            {error && (
+              <div className="absolute inset-0 flex items-center justify-center bg-card/80 p-6 text-center text-sm text-down">
+                Não foi possível carregar o histórico: {error}
+              </div>
+            )}
+          </div>
+
+          {!loading && !error && liveInsight && (
+            <>
+              {/* Desktop: faixa lateral dedicada que acompanha a altura do preço sem cobrir nenhuma vela */}
+              <div className="relative hidden w-[240px] shrink-0 border-l border-line/60 bg-bg/25 md:block">
+                {priceY != null && (
+                  <div
+                    className="absolute inset-x-3 transition-[top] duration-150 ease-out"
+                    style={{
+                      top: `clamp(72px, ${Math.round(priceY)}px, calc(100% - 76px))`,
+                      transform: 'translateY(-50%)',
+                    }}
+                  >
+                    {showBalloon ? (
+                      <div
+                        className={`relative rounded-xl border bg-card px-3 py-2.5 text-[11px] shadow-lg ${liveInsight.zone.border}`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="absolute -left-1.5 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rotate-45 border-b border-l border-line bg-card"
+                        />
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`font-bold ${liveInsight.zone.text}`}>
+                            {liveInsight.zone.dot} {liveInsight.zone.label}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShowBalloon(false)}
+                            title="Recolher balão"
+                            className="rounded px-1 text-[10px] text-muted hover:bg-card-hover hover:text-text"
+                          >
+                            −
+                          </button>
+                        </div>
+                        <p className="mt-0.5 font-semibold text-text tabular">{liveInsight.priceText}</p>
+                        <p className="mt-0.5 leading-snug text-muted">{liveInsight.summary}</p>
+                        <p className="mt-1 font-medium text-text/90">{liveInsight.cue}</p>
+                        {onAnalyzeAporte && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onAnalyzeAporte(coin);
+                            }}
+                            className="mt-1.5 text-[10px] font-semibold text-accent hover:underline"
+                          >
+                            Ver análise completa com notícias →
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setShowBalloon(true)}
+                        title="Mostrar leitura ao vivo do agente"
+                        className={`w-full rounded-full border bg-card px-2.5 py-1 text-[11px] font-semibold shadow-md ${liveInsight.zone.border} ${liveInsight.zone.text}`}
+                      >
+                        {liveInsight.zone.dot} {liveInsight.zone.label}
+                      </button>
+                    )}
                   </div>
-                  <p className="mt-0.5 font-semibold text-text tabular">{liveInsight.priceText}</p>
-                  <p className="mt-0.5 leading-snug text-muted">{liveInsight.summary}</p>
-                  <p className="mt-1 font-medium text-text/90">{liveInsight.cue}</p>
-                  {onAnalyzeAporte && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onAnalyzeAporte(coin);
-                      }}
-                      className="mt-1 text-[10px] font-semibold text-accent hover:underline"
-                    >
-                      Ver análise completa com notícias →
-                    </button>
-                  )}
-                  <span
-                    aria-hidden="true"
-                    className="absolute -right-1.5 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rotate-45 border-r border-t border-line bg-card/90"
-                  />
+                )}
+              </div>
+
+              {/* Mobile: faixa compacta abaixo do gráfico */}
+              <div className="border-t border-line/60 bg-bg/30 px-4 py-2 text-[11px] md:hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className={`font-bold ${liveInsight.zone.text}`}>
+                    {liveInsight.zone.dot} {liveInsight.zone.label}
+                  </span>
+                  <span className="font-semibold text-text tabular">{liveInsight.priceText}</span>
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowBalloon(true)}
-                  title="Mostrar leitura ao vivo do agente"
-                  className={`pointer-events-auto rounded-full border bg-card/90 px-2.5 py-1 text-[11px] font-semibold shadow-md backdrop-blur-md ${liveInsight.zone.border} ${liveInsight.zone.text}`}
-                >
-                  {liveInsight.zone.dot} {liveInsight.zone.label}
-                </button>
-              )}
-            </div>
-          )}
-          {loading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-card/60">
-              <Loader2 className="animate-spin text-accent" size={28} />
-            </div>
-          )}
-          {error && (
-            <div className="absolute inset-0 flex items-center justify-center bg-card/80 p-6 text-center text-sm text-down">
-              Não foi possível carregar o histórico: {error}
-            </div>
+                <p className="mt-0.5 text-muted">
+                  {liveInsight.summary} · <span className="text-text/90">{liveInsight.cue}</span>
+                </p>
+              </div>
+            </>
           )}
         </div>
 
