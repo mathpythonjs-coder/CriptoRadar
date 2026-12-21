@@ -102,6 +102,7 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
   const [error, setError] = useState<string | null>(null);
   const [hovered, setHovered] = useState<Ohlc | null>(null);
   const [lastCandle, setLastCandle] = useState<Ohlc | null>(null);
+  const [chartExtremes, setChartExtremes] = useState<{ low: number; high: number } | null>(null);
   const [priceY, setPriceY] = useState<number | null>(null);
   const [showBalloon, setShowBalloon] = useState(true);
   const [showEmas, setShowEmas] = useState(true);
@@ -242,6 +243,7 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
     setLoading(true);
     setError(null);
     setLastCandle(null);
+    setChartExtremes(null);
 
     const syncCoord = (price: number) => {
       const coord = candleRef.current?.priceToCoordinate(price);
@@ -253,6 +255,9 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
       volumeRef.current?.update(toVolumeData(c));
       current = c;
       setLastCandle(c);
+      setChartExtremes((prev) =>
+        prev ? { low: Math.min(prev.low, c.low), high: Math.max(prev.high, c.high) } : prev,
+      );
       syncCoord(c.close);
     };
 
@@ -278,6 +283,10 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
         volume.setData(data.map(toVolumeData));
         ema20Ref.current?.setData(calcEmaSeries(data, 20));
         ema50Ref.current?.setData(calcEmaSeries(data, 50));
+        const visibleSlice = data.slice(Math.max(0, data.length - 140));
+        const lowWin = Math.min(...visibleSlice.map((c) => c.low));
+        const highWin = Math.max(...visibleSlice.map((c) => c.high));
+        setChartExtremes({ low: lowWin, high: highWin });
         chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, data.length - 140), to: data.length + 4 });
 
         current = last;
@@ -343,29 +352,44 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
     if (liveUsd == null || liveUsd <= 0) return null;
     const liveDisplay = convert(liveUsd, currency, usdBrl);
     const sig = coin.signal;
+
+    // Usa o fundo e o teto da janela visível do gráfico (ou fallback para sparkline 7d)
     const points = coin.sparkline.length > 0 ? [...coin.sparkline.slice(0, -1), liveUsd] : [];
-    const low7d = points.length > 0 ? Math.min(...points) : null;
-    const high7d = points.length > 0 ? Math.max(...points) : null;
-    const rangePct = low7d != null && high7d != null && high7d > low7d ? ((liveUsd - low7d) / (high7d - low7d)) * 100 : null;
+    const lowUsd = chartExtremes?.low ?? (points.length > 0 ? Math.min(...points) : null);
+    const highUsd = chartExtremes?.high ?? (points.length > 0 ? Math.max(...points) : null);
+    const lowDisplay = convert(lowUsd, currency, usdBrl);
+    const highDisplay = convert(highUsd, currency, usdBrl);
+
+    const rangePct =
+      lowUsd != null && highUsd != null && highUsd > lowUsd
+        ? Math.min(100, Math.max(0, ((liveUsd - lowUsd) / (highUsd - lowUsd)) * 100))
+        : null;
+    const distFromLow = lowUsd != null && lowUsd > 0 ? ((liveUsd - lowUsd) / lowUsd) * 100 : null;
+    const distToHigh = highUsd != null && highUsd > 0 ? ((liveUsd - highUsd) / highUsd) * 100 : null;
 
     let score = 0;
     const tags: string[] = [];
     if (rangePct != null) {
       if (rangePct <= 35) {
         score += 1;
-        tags.push(`Perto da mín. 7d (${Math.round(rangePct)}%)`);
+        tags.push(`Perto do fundo (${Math.round(rangePct)}%)`);
       } else if (rangePct >= 75) {
         score -= 1;
-        tags.push(`Perto do teto 7d (${Math.round(rangePct)}%)`);
+        tags.push(`Perto do teto (${Math.round(rangePct)}%)`);
+      } else {
+        tags.push(`Meio da faixa (${Math.round(rangePct)}%)`);
       }
     }
-    if (sig?.ema50 != null) {
-      if (liveUsd < sig.ema50) {
+    if (sig?.ema20 != null && sig?.ema50 != null) {
+      if (liveUsd < sig.ema20 && liveUsd < sig.ema50) {
         score += 1;
-        tags.push('Abaixo da EMA50');
+        tags.push('Abaixo EMA20/50');
       } else if (liveUsd > sig.ema50 * 1.03) {
         score -= 1;
-        tags.push('Acima da EMA50');
+        tags.push('Acima EMA50');
+      } else if (liveUsd < sig.ema50) {
+        score += 1;
+        tags.push('Abaixo EMA50');
       }
     }
     if (sig?.rsi != null) {
@@ -391,10 +415,10 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
 
     const zone =
       score >= 2
-        ? { label: 'Bom p/ aporte', dot: '🟢', border: 'border-up/45', text: 'text-up' }
+        ? { label: 'Bom p/ aporte', dot: '🟢', border: 'border-up/45', text: 'text-up', bar: 'bg-up' }
         : score <= -1
-          ? { label: 'Esticado (cautela)', dot: '🔴', border: 'border-down/45', text: 'text-down' }
-          : { label: 'Neutro / aguardar', dot: '🟡', border: 'border-accent/45', text: 'text-accent' };
+          ? { label: 'Esticado (cautela)', dot: '🔴', border: 'border-down/45', text: 'text-down', bar: 'bg-down' }
+          : { label: 'Neutro / aguardar', dot: '🟡', border: 'border-accent/45', text: 'text-accent', bar: 'bg-accent' };
 
     let cue = '';
     if (score < 2 && liveDisplay != null) {
@@ -404,13 +428,21 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
       cue = 'Favorável para aporte gradual';
     }
 
+    const fmtPct = (v: number | null) =>
+      v == null ? '' : `${v > 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')}%`;
+
     return {
       zone,
       priceText: liveDisplay != null ? formatPrice(liveDisplay, currency) : '—',
+      lowText: lowDisplay != null ? formatPrice(lowDisplay, currency) : '—',
+      highText: highDisplay != null ? formatPrice(highDisplay, currency) : '—',
+      distFromLowText: fmtPct(distFromLow),
+      distToHighText: fmtPct(distToHigh),
+      rangePct,
       summary: tags.slice(0, 3).join(' · ') || 'Acompanhando movimento ao vivo',
       cue,
     };
-  }, [lastCandle, ticker?.price, currency, usdBrl, coin.signal, coin.sparkline, fearGreedValue]);
+  }, [lastCandle, ticker?.price, currency, usdBrl, coin.signal, coin.sparkline, chartExtremes, fearGreedValue]);
 
   const legend = hovered ?? lastCandle;
   const fmt = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
@@ -545,12 +577,12 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
           {!loading && !error && liveInsight && (
             <>
               {/* Desktop: faixa lateral dedicada que acompanha a altura do preço sem cobrir nenhuma vela */}
-              <div className="relative hidden w-[240px] shrink-0 border-l border-line/60 bg-bg/25 md:block">
+              <div className="relative hidden w-[268px] shrink-0 border-l border-line/60 bg-bg/25 md:block">
                 {priceY != null && (
                   <div
                     className="absolute inset-x-3 transition-[top] duration-150 ease-out"
                     style={{
-                      top: `clamp(92px, ${Math.round(priceY)}px, calc(100% - 104px))`,
+                      top: `clamp(132px, ${Math.round(priceY)}px, calc(100% - 136px))`,
                       transform: 'translateY(-50%)',
                     }}
                   >
@@ -575,8 +607,41 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
                             −
                           </button>
                         </div>
-                        <p className="mt-0.5 font-semibold text-text tabular">{liveInsight.priceText}</p>
-                        <p className="mt-0.5 leading-snug text-muted">{liveInsight.summary}</p>
+                        <p className="mt-0.5 text-xs font-bold text-text tabular">{liveInsight.priceText}</p>
+
+                        <div className="mt-2 space-y-1 rounded-lg bg-bg/60 p-2 text-[10px]">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-muted">Maior teto ({interval}):</span>
+                            <span className="tabular font-semibold text-text">
+                              {liveInsight.highText}{' '}
+                              <span className="text-down">({liveInsight.distToHighText})</span>
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-muted">Maior fundo ({interval}):</span>
+                            <span className="tabular font-semibold text-text">
+                              {liveInsight.lowText}{' '}
+                              <span className="text-up">({liveInsight.distFromLowText})</span>
+                            </span>
+                          </div>
+                          {liveInsight.rangePct != null && (
+                            <div className="pt-1">
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
+                                <div
+                                  className={`h-full rounded-full ${liveInsight.zone.bar}`}
+                                  style={{ width: `${Math.max(4, Math.round(liveInsight.rangePct))}%` }}
+                                />
+                              </div>
+                              <div className="mt-0.5 flex justify-between text-[9px] text-muted">
+                                <span>Fundo</span>
+                                <span>{Math.round(liveInsight.rangePct)}% da faixa</span>
+                                <span>Teto</span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        <p className="mt-1.5 leading-snug text-muted">{liveInsight.summary}</p>
                         <p className="mt-1 font-medium text-text/90">{liveInsight.cue}</p>
                         {onAnalyzeAporte && (
                           <button
@@ -606,14 +671,22 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
               </div>
 
               {/* Mobile: faixa compacta abaixo do gráfico */}
-              <div className="border-t border-line/60 bg-bg/30 px-4 py-2 text-[11px] md:hidden">
+              <div className="border-t border-line/60 bg-bg/30 px-4 py-2.5 text-[11px] md:hidden">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className={`font-bold ${liveInsight.zone.text}`}>
                     {liveInsight.zone.dot} {liveInsight.zone.label}
                   </span>
                   <span className="font-semibold text-text tabular">{liveInsight.priceText}</span>
                 </div>
-                <p className="mt-0.5 text-muted">
+                <div className="mt-1 flex flex-wrap justify-between gap-2 text-[10px] text-muted">
+                  <span>
+                    Fundo: <strong className="text-text">{liveInsight.lowText}</strong> ({liveInsight.distFromLowText})
+                  </span>
+                  <span>
+                    Teto: <strong className="text-text">{liveInsight.highText}</strong> ({liveInsight.distToHighText})
+                  </span>
+                </div>
+                <p className="mt-1 text-muted">
                   {liveInsight.summary} · <span className="text-text/90">{liveInsight.cue}</span>
                 </p>
                 {onAnalyzeAporte && (
