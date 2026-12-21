@@ -11,16 +11,18 @@ import { Header } from './components/Header';
 import { MarketStatusCards } from './components/MarketStatusCards';
 import { NewsModal } from './components/NewsModal';
 import { NewsPanel } from './components/NewsPanel';
+import { PortfolioModal } from './components/PortfolioModal';
 import { useAlerts } from './hooks/useAlerts';
 import { useFavorites } from './hooks/useFavorites';
 import { useLiveTickers } from './hooks/useLiveTickers';
 import { useMarkets } from './hooks/useMarkets';
 import { useNews } from './hooks/useNews';
 import { usePolling } from './hooks/usePolling';
+import { usePortfolio } from './hooks/usePortfolio';
 import { buildAgentContext } from './lib/agentContext';
 import { api } from './lib/api';
 import { LearnProvider } from './lib/learn';
-import { effectiveCurrency } from './lib/format';
+import { convert, effectiveCurrency, formatPrice } from './lib/format';
 import type { AgentContextPayload, Category, CoinSignal, CoinView, Currency, NewsItem, QuickFilter, SortKey, SortState, TimeWindow } from './types';
 
 const OVERVIEW_EVERY_MS = 30_000;
@@ -75,6 +77,7 @@ export default function App() {
   const signals = usePolling(api.signals, SIGNALS_EVERY_MS);
   const news = useNews();
   const { alerts, fired, addAlert, removeAlert, dismissFired } = useAlerts(tickers);
+  const { portfolio, setInvestedBrl, upsertHolding, removeHolding } = usePortfolio();
 
   const [currency, setCurrency] = useState<Currency>('BRL');
   const [learnMode, setLearnMode] = useState(true);
@@ -86,6 +89,7 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const [selectedArticle, setSelectedArticle] = useState<NewsItem | null>(null);
+  const [showPortfolio, setShowPortfolio] = useState(false);
   const [agent, setAgent] = useState<{ tab: AgentTab; question: string | null; context?: AgentContextPayload; key: number } | null>(null);
 
   const signalMap = useMemo(() => {
@@ -183,6 +187,17 @@ export default function App() {
   const activeAlerts = alerts.filter((a) => a.triggeredAt == null).length;
   // Enquanto a cotação USD/BRL não chega, mostra em US$ (já disponível) em vez de "—"
   const displayCurrency = effectiveCurrency(currency, usdBrl);
+  const portfolioLabel = useMemo(() => {
+    if (portfolio.holdings.length === 0) return null;
+    const bySym = new Map(coins.map((c) => [c.symbol, c]));
+    const totalUsd = portfolio.holdings.reduce((s, h) => {
+      const c = bySym.get(h.symbol);
+      const p = c?.ticker?.price ?? c?.priceUsdRef ?? 0;
+      return s + h.amount * p;
+    }, 0);
+    const val = convert(totalUsd, displayCurrency, usdBrl);
+    return val != null && val > 0 ? formatPrice(val, displayCurrency) : null;
+  }, [portfolio.holdings, coins, displayCurrency, usdBrl]);
 
   return (
     <LearnProvider enabled={learnMode}>
@@ -207,6 +222,8 @@ export default function App() {
           counts={counts}
           onQuickAlert={() => openAgent(null, 'alerts')}
           activeAlerts={activeAlerts}
+          onOpenPortfolio={() => setShowPortfolio(true)}
+          portfolioLabel={portfolioLabel}
         />
 
         <main className="mx-auto grid max-w-[1920px] grid-cols-1 gap-6 px-3 py-6 sm:px-4 min-[1760px]:grid-cols-[minmax(0,1fr)_360px]">
@@ -322,6 +339,20 @@ export default function App() {
               )
             }
             onClose={() => setSelectedArticle(null)}
+          />
+        )}
+
+        {showPortfolio && (
+          <PortfolioModal
+            portfolio={portfolio}
+            coins={coins}
+            currency={displayCurrency}
+            usdBrl={usdBrl}
+            onSetInvestedBrl={setInvestedBrl}
+            onUpsertHolding={upsertHolding}
+            onRemoveHolding={removeHolding}
+            onSelectCoin={setSelectedSymbol}
+            onClose={() => setShowPortfolio(false)}
           />
         )}
 

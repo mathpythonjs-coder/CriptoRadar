@@ -117,6 +117,9 @@ export interface MarketRow {
   marketCap: number | null;
   priceUsdRef: number | null;
   circulatingSupply: number | null;
+  maxSupply?: number | null;
+  athUsd?: number | null;
+  athChangePct?: number | null;
   change1h: number | null;
   change7d: number | null;
   sparkline: number[];
@@ -130,6 +133,9 @@ interface CgMarket {
   market_cap: number | null;
   market_cap_rank: number | null;
   circulating_supply: number | null;
+  max_supply?: number | null;
+  ath?: number | null;
+  ath_change_percentage?: number | null;
   total_volume: number | null;
   price_change_percentage_1h_in_currency?: number | null;
   price_change_percentage_24h_in_currency?: number | null;
@@ -180,6 +186,9 @@ export async function getMarkets(): Promise<MarketRow[]> {
       marketCap: m?.market_cap ?? null,
       priceUsdRef: m?.current_price ?? null,
       circulatingSupply: m?.circulating_supply ?? null,
+      maxSupply: m?.max_supply ?? null,
+      athUsd: m?.ath ?? null,
+      athChangePct: m?.ath_change_percentage ?? null,
       change1h: m?.price_change_percentage_1h_in_currency ?? null,
       change7d: m?.price_change_percentage_7d_in_currency ?? null,
       sparkline: downsample(m?.sparkline_in_7d?.price ?? []),

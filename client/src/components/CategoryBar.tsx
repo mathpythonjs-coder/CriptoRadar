@@ -1,4 +1,4 @@
-import { BellRing, Flame, LayoutList, Search, Star, TrendingDown, TrendingUp, Waves, type LucideIcon } from 'lucide-react';
+import { BellRing, Flame, LayoutList, Search, Star, TrendingDown, TrendingUp, Wallet, Waves, type LucideIcon } from 'lucide-react';
 import type { Category } from '../types';
 
 interface CategoryBarProps {
@@ -9,6 +9,8 @@ interface CategoryBarProps {
   counts: Record<Category, number>;
   onQuickAlert: () => void;
   activeAlerts: number;
+  onOpenPortfolio: () => void;
+  portfolioLabel?: string | null;
 }
 
 const TABS: { id: Category; label: string; icon: LucideIcon; hint: string; color?: string }[] = [
@@ -28,6 +30,8 @@ export function CategoryBar({
   counts,
   onQuickAlert,
   activeAlerts,
+  onOpenPortfolio,
+  portfolioLabel,
 }: CategoryBarProps) {
   return (
     <nav className="border-b border-line bg-bg">
@@ -66,6 +70,18 @@ export function CategoryBar({
             className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted lg:w-40 xl:w-48"
           />
         </label>
+
+        <button
+          type="button"
+          onClick={onOpenPortfolio}
+          className="flex items-center gap-2 rounded-lg border border-line bg-card px-3 py-2 text-sm font-semibold text-text transition-colors hover:border-accent/50 hover:text-accent"
+        >
+          <Wallet size={15} className="text-accent" />
+          Minha Carteira
+          {portfolioLabel && (
+            <span className="tabular rounded bg-accent/15 px-1.5 py-0.5 text-[11px] text-accent">{portfolioLabel}</span>
+          )}
+        </button>
 
         <button
           type="button"

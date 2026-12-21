@@ -13,9 +13,10 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
-import { Bot, Loader2, X } from 'lucide-react';
+import { Bot, Info, Loader2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api';
+import { COIN_PROFILES } from '../lib/coinProfiles';
 import { convert, formatCompactMoney, formatPercentAbs, formatPrice, priceDecimals } from '../lib/format';
 import { marketSocket } from '../lib/socket';
 import { tickStore } from '../lib/tickStore';
@@ -106,6 +107,7 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
   const [priceY, setPriceY] = useState<number | null>(null);
   const [showBalloon, setShowBalloon] = useState(true);
   const [showEmas, setShowEmas] = useState(true);
+  const [showProfile, setShowProfile] = useState(false);
   const [decimals, setDecimals] = useState(2);
 
   const ticker = coin.ticker;
@@ -446,6 +448,15 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
 
   const legend = hovered ?? lastCandle;
   const fmt = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const fmtSupply = (v: number | null | undefined) => {
+    if (v == null || !Number.isFinite(v)) return '—';
+    if (v >= 1e12) return `${(v / 1e12).toFixed(2).replace('.', ',')} tri`;
+    if (v >= 1e9) return `${(v / 1e9).toFixed(2).replace('.', ',')} bi`;
+    if (v >= 1e6) return `${(v / 1e6).toFixed(2).replace('.', ',')} mi`;
+    return Math.round(v).toLocaleString('pt-BR');
+  };
+  const profile = COIN_PROFILES[coin.symbol];
+  const athDisplay = convert(coin.athUsd ?? null, currency, usdBrl);
 
   const stats = [
     { term: 'high24h' as const, label: 'Máxima 24h', value: ticker ? <PriceCell usd={ticker.high} usdBrl={usdBrl} currency={currency} showSecondary={false} /> : '—' },
@@ -541,6 +552,17 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
             Médias (EMA20/50)
           </button>
 
+          <button
+            type="button"
+            onClick={() => setShowProfile((v) => !v)}
+            aria-pressed={showProfile}
+            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+              showProfile ? 'border-accent/40 bg-accent/10 text-accent' : 'border-line text-muted hover:text-text'
+            }`}
+          >
+            <Info size={12} /> Sobre {coin.base} (ATH &amp; Oferta)
+          </button>
+
           {legend && (
             <div className="tabular ml-auto flex gap-3 text-xs">
               <span className="text-muted">
@@ -558,6 +580,35 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
             </div>
           )}
         </div>
+
+        {showProfile && (
+          <div className="grid grid-cols-1 gap-3 border-t border-line bg-bg/40 px-4 py-3 text-xs sm:grid-cols-3 sm:px-5">
+            <div>
+              <p className="text-[11px] font-semibold text-accent">{profile?.role ?? coin.name}</p>
+              <p className="mt-0.5 leading-relaxed text-muted">{profile?.summary ?? 'Criptoativo listado na Binance.'}</p>
+            </div>
+            <div>
+              <p className="text-[11px] text-muted">Máxima Histórica (ATH)</p>
+              <p className="mt-0.5 font-semibold text-text tabular">
+                {athDisplay != null ? formatPrice(athDisplay, currency) : '—'}
+                {coin.athChangePct != null && (
+                  <span className="ml-1.5 text-[11px] text-down">
+                    ({coin.athChangePct.toFixed(1).replace('.', ',')}% do recorde)
+                  </span>
+                )}
+              </p>
+              <p className="mt-0.5 text-[11px] text-muted">Compara o preço atual com o maior pico já registrado.</p>
+            </div>
+            <div>
+              <p className="text-[11px] text-muted">Oferta em circulação / máxima</p>
+              <p className="mt-0.5 font-semibold text-text tabular">
+                {fmtSupply(coin.circulatingSupply)} {coin.base}
+                {coin.maxSupply ? ` / ${fmtSupply(coin.maxSupply)}` : ' (sem teto fixo)'}
+              </p>
+              {profile?.supplyNote && <p className="mt-0.5 text-[11px] text-muted">{profile.supplyNote}</p>}
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-col overflow-y-auto md:flex-row md:overflow-visible">
           <div className="relative h-[300px] shrink-0 px-2 pb-3 sm:h-[380px] md:h-[480px] md:min-w-0 md:flex-1">

@@ -43,6 +43,9 @@ export interface MarketRow {
   marketCap: number | null;
   priceUsdRef: number | null;
   circulatingSupply: number | null;
+  maxSupply?: number | null;
+  athUsd?: number | null;
+  athChangePct?: number | null;
   change1h: number | null;
   change7d: number | null;
   sparkline: number[];
