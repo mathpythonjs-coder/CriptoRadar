@@ -277,6 +277,15 @@ function xmlAttr(xml: string, name: string, attribute: string): string | undefin
   return match ? decode(match[1]) : undefined;
 }
 
+/** Remove rodapés padrão de feeds WordPress/RSS antes de truncar o resumo */
+export function cleanSummary(text: string): string {
+  return text
+    .replace(/\s*(O post|The post|O artigo)\b[\s\S]*?\b(apareceu primeiro|appeared first|foi publicado|aparece)[\s\S]*$/i, '')
+    .replace(/\s*(Fonte|Source|Via|Leia mais|Read more|Continue reading|Continue lendo)\s*:?[\s\S]*$/i, '')
+    .replace(/\s*(\[(…|\.\.\.|&hellip;)\]|…|\.\.\.)\s*$/, '')
+    .trim();
+}
+
 const isHttp = (v?: string): v is string => !!v && /^https?:\/\//i.test(v.trim());
 
 function parseFeed(xml: string, source: string): NewsItem[] {
@@ -296,7 +305,7 @@ function parseFeed(xml: string, source: string): NewsItem[] {
         xmlAttr(block, 'media:content', 'url'),
         xmlAttr(block, 'media:thumbnail', 'url'),
       ].find(isHttp) ?? null;
-    const summary = stripTags(decode(xmlTag(block, 'description') ?? '')).slice(0, 220);
+    const summary = cleanSummary(stripTags(decode(xmlTag(block, 'description') ?? ''))).slice(0, 220);
     const score = scoreText(`${title} ${summary}`);
     items.push({
       id: link,

@@ -32,7 +32,7 @@ export function CategoryBar({
   return (
     <nav className="border-b border-line bg-bg">
       <div className="mx-auto flex max-w-[1920px] flex-wrap items-center gap-3 px-4 py-2">
-        <div className="-mx-1 flex flex-1 gap-1 overflow-x-auto px-1" role="tablist" aria-label="Categorias">
+        <div className="-mx-1 flex min-w-0 basis-full gap-1 overflow-x-auto px-1 [scrollbar-width:none] lg:flex-1 lg:basis-auto lg:flex-wrap lg:overflow-visible" role="tablist" aria-label="Categorias">
           {TABS.map(({ id, label, icon: Icon, hint, color }) => {
             const active = category === id;
             return (
@@ -56,14 +56,14 @@ export function CategoryBar({
           })}
         </div>
 
-        <label className="flex items-center gap-2 rounded-lg border border-line bg-card px-3 py-2 text-sm focus-within:border-accent/60">
+        <label className="flex flex-1 items-center gap-2 rounded-lg border border-line bg-card px-3 py-2 text-sm focus-within:border-accent/60 lg:flex-none">
           <Search size={15} className="text-muted" />
           <input
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Buscar moeda ou ticker..."
             aria-label="Buscar moeda ou ticker"
-            className="w-48 bg-transparent text-sm outline-none placeholder:text-muted"
+            className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted lg:w-40 xl:w-48"
           />
         </label>
 

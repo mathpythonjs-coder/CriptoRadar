@@ -80,7 +80,7 @@ export function ActionBar({ timeWindow, onTimeWindowChange, quickFilter, onQuick
         </div>
       </div>
 
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible lg:pb-0">
         <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-muted">
           <Sparkles size={13} className="text-accent" /> Pergunte ao agente:
         </span>

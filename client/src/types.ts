@@ -177,3 +177,9 @@ export type ClientMessage =
   | { type: 'subscribe_kline'; symbol: string; interval: Interval }
   | { type: 'unsubscribe_kline'; symbol: string; interval: Interval }
   | { type: 'ping'; t: number };
+
+export type SortKey = 'price' | '1h' | '4h' | '24h' | '7d' | 'volume' | 'mcap';
+export interface SortState {
+  key: SortKey;
+  dir: 'asc' | 'desc';
+}

@@ -90,6 +90,7 @@ export class DirectBinanceSocket implements LiveSocket {
     this.started = true;
     this.open();
     this.syncClock();
+    this.seed24h();
     this.seedHour();
 
     window.setInterval(() => this.flushControl(), CONTROL_EVERY_MS);
@@ -202,6 +203,36 @@ export class DirectBinanceSocket implements LiveSocket {
     }
   }
 
+  /** Carga inicial via REST (uma chamada): preços, 24h e USD/BRL antes do WebSocket entregar o primeiro dado */
+  private async seed24h(): Promise<void> {
+    try {
+      const symbols = encodeURIComponent(JSON.stringify(ALL_SYMBOLS));
+      const rows = await restJson<
+        { symbol: string; lastPrice: string; openPrice: string; highPrice: string; lowPrice: string; volume: string; quoteVolume: string; closeTime: number }[]
+      >(`/api/v3/ticker/24hr?symbols=${symbols}`);
+      for (const r of rows) {
+        const st = this.state.get(r.symbol);
+        if (!st) continue;
+        const t = st.ticker;
+        if (t.open <= 0) {
+          t.open = Number(r.openPrice);
+          t.high = Number(r.highPrice);
+          t.low = Number(r.lowPrice);
+          t.volume = Number(r.volume);
+          t.quoteVolume = Number(r.quoteVolume);
+        }
+        if (st.priceTime === 0) {
+          t.price = Number(r.lastPrice);
+          t.eventTime = r.closeTime;
+        }
+        this.recompute(t);
+        this.publish(st);
+      }
+    } catch {
+      // Sem REST: os dados chegam pelo WebSocket normalmente
+    }
+  }
+
   private async seedHour(): Promise<void> {
     if (this.seeding) return;
     this.seeding = true;
@@ -292,6 +323,8 @@ export class DirectBinanceSocket implements LiveSocket {
   /** Publica uma cópia imutável (nova referência = linha da tabela sabe que mudou) */
   private publish(st: SymbolState): void {
     if (st.ticker.price <= 0) return;
+    // Moedas só aparecem com as estatísticas de 24h prontas (evita 0% e volume 0)
+    if (st.ticker.symbol !== FX_SYMBOL && st.ticker.open <= 0) return;
     const latency = this.latencyEma == null ? null : Math.max(0, Math.round(this.latencyEma));
     if (st.ticker.symbol === FX_SYMBOL) {
       this.emit({ type: 'tickers', tickers: [], usdBrl: st.ticker.price, serverTime: Date.now(), binanceLatency: latency });

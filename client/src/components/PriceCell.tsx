@@ -1,6 +1,7 @@
 import { usePriceFlash } from '../hooks/usePriceFlash';
 import { convert, formatPrice } from '../lib/format';
 import type { Currency } from '../types';
+import { Skeleton } from './Skeleton';
 
 interface PriceCellProps {
   usd: number | null | undefined;
@@ -24,11 +25,16 @@ export function PriceCell({ usd, usdBrl, currency, showSecondary = true, size = 
         key={flash.key}
         className={`tabular rounded px-1.5 py-0.5 font-semibold ${size === 'lg' ? 'text-2xl' : 'text-sm'} ${flashClass}`}
       >
-        {formatPrice(primary, currency)}
+        {primary == null ? <Skeleton className="h-3.5 w-20" /> : formatPrice(primary, currency)}
       </span>
-      {showSecondary && (
-        <span className="tabular px-1.5 text-[11px] text-muted">{formatPrice(secondary, other)}</span>
-      )}
+      {showSecondary &&
+        (secondary == null ? (
+          <span className="px-1.5 leading-none">
+            <Skeleton className="h-2.5 w-12" />
+          </span>
+        ) : (
+          <span className="tabular px-1.5 text-[11px] text-muted">{formatPrice(secondary, other)}</span>
+        ))}
     </div>
   );
 }

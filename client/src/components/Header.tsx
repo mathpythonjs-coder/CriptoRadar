@@ -1,6 +1,7 @@
 import { Activity, GraduationCap } from 'lucide-react';
 import type { SocketStatus } from '../lib/socket';
 import type { Currency, StreamStatus } from '../types';
+import { Skeleton } from './Skeleton';
 import { Term } from './Term';
 
 interface HeaderProps {
@@ -71,12 +72,12 @@ export function Header({
         </div>
 
         <div className="ml-auto flex flex-wrap items-center gap-3">
-          <div className="hidden text-xs text-muted sm:block">
+          <div className="text-[11px] text-muted sm:text-xs">
             <Term term="usdBrl">
               <span>
                 USD/BRL{' '}
                 <span className="tabular font-semibold text-text">
-                  {usdBrl ? usdBrl.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) : '—'}
+                  {usdBrl ? usdBrl.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) : <Skeleton className="w-10" />}
                 </span>
               </span>
             </Term>

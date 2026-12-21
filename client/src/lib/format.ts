@@ -27,6 +27,21 @@ export function convert(usd: number | null | undefined, currency: Currency, usdB
   return usdBrl ? usd * usdBrl : null;
 }
 
+/**
+ * Moeda que dá para exibir agora: se o usuário escolheu R$ mas a cotação USD/BRL
+ * ainda não chegou, mostra em US$ (já disponível) em vez de deixar "—".
+ */
+export function effectiveCurrency(currency: Currency, usdBrl: number | null): Currency {
+  return currency === 'BRL' && !usdBrl ? 'USD' : currency;
+}
+
+/** Número com casas decimais proporcionais ao preço (SHIB vira 0,00001234 e não 0,0000) */
+export function formatPlainPrice(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  const d = priceDecimals(value);
+  return value.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+
 export function formatPrice(value: number | null | undefined, currency: Currency): string {
   if (value == null || !Number.isFinite(value)) return '—';
   const d = priceDecimals(value);

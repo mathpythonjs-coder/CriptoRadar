@@ -17,7 +17,8 @@ import { useMarkets } from './hooks/useMarkets';
 import { usePolling } from './hooks/usePolling';
 import { api } from './lib/api';
 import { LearnProvider } from './lib/learn';
-import type { Category, CoinSignal, CoinView, Currency, QuickFilter, TimeWindow } from './types';
+import { effectiveCurrency } from './lib/format';
+import type { Category, CoinSignal, CoinView, Currency, QuickFilter, SortKey, SortState, TimeWindow } from './types';
 
 const OVERVIEW_EVERY_MS = 30_000;
 const SIGNALS_EVERY_MS = 60_000;
@@ -40,6 +41,27 @@ function metricValue(c: CoinView, m: Metric): number | null {
 }
 
 const desc = (a: number | null, b: number | null) => (b ?? -Infinity) - (a ?? -Infinity);
+
+function sortValue(c: CoinView, key: SortKey): number | null {
+  switch (key) {
+    case 'price':
+      return c.ticker?.price ?? null;
+    case '1h':
+    case '4h':
+    case '24h':
+      return metricValue(c, key);
+    case '7d':
+      return c.change7d;
+    case 'volume':
+      return c.ticker?.quoteVolume ?? null;
+    case 'mcap':
+      return c.liveMarketCap;
+  }
+}
+
+/** Mesmo critério para a aba "Maiores Altas/Quedas" e para o filtro rápido "Em Alta/Em Queda" */
+const isUp = (c: CoinView, m: Metric) => (metricValue(c, m) ?? 0) > 0;
+const isDown = (c: CoinView, m: Metric) => (metricValue(c, m) ?? 0) < 0;
 const byRank = (a: CoinView, b: CoinView) => (a.rank ?? 9999) - (b.rank ?? 9999) || a.order - b.order;
 
 export default function App() {
@@ -56,6 +78,7 @@ export default function App() {
   const [category, setCategory] = useState<Category>('top');
   const [timeWindow, setTimeWindow] = useState<TimeWindow>('all');
   const [quickFilter, setQuickFilter] = useState<QuickFilter | null>(null);
+  const [sort, setSort] = useState<SortState | null>(null);
   const [search, setSearch] = useState('');
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const [agent, setAgent] = useState<{ tab: AgentTab; question: string | null; key: number } | null>(null);
@@ -90,21 +113,32 @@ export default function App() {
     (cat: Category): CoinView[] => {
       switch (cat) {
         case 'top':
-          return timeWindow === 'all' ? coins : [...coins].sort((a, b) => desc(metricValue(a, metric), metricValue(b, metric)));
+          return coins;
         case 'trending':
           return coins.filter((c) => (c.momentum ?? 0) > 0).sort((a, b) => desc(a.momentum, b.momentum));
         case 'watchlist':
           return coins.filter((c) => favorites.has(c.symbol));
         case 'gainers':
-          return coins.filter((c) => (metricValue(c, metric) ?? 0) > 0).sort((a, b) => desc(metricValue(a, metric), metricValue(b, metric)));
+          return coins.filter((c) => isUp(c, metric)).sort((a, b) => desc(metricValue(a, metric), metricValue(b, metric)));
         case 'losers':
-          return coins.filter((c) => (metricValue(c, metric) ?? 0) < 0).sort((a, b) => desc(metricValue(b, metric), metricValue(a, metric)));
+          return coins.filter((c) => isDown(c, metric)).sort((a, b) => desc(metricValue(b, metric), metricValue(a, metric)));
         case 'volatile':
-          return [...coins].filter((c) => c.amplitude != null).sort((a, b) => desc(a.amplitude, b.amplitude));
+          return coins.filter((c) => c.amplitude != null).sort((a, b) => desc(a.amplitude, b.amplitude));
       }
     },
-    [coins, favorites, metric, timeWindow],
+    [coins, favorites, metric],
   );
+
+  // Cabeçalho clicado: 1º clique = maior→menor, 2º = menor→maior. Colunas 1h/4h/24h sincronizam com os botões de tempo.
+  const handleSort = useCallback((key: SortKey) => {
+    setSort((prev) => (prev?.key === key ? { key, dir: prev.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: 'desc' }));
+    setTimeWindow(key === '1h' || key === '4h' || key === '24h' ? key : 'all');
+  }, []);
+
+  const handleTimeWindow = useCallback((w: TimeWindow) => {
+    setTimeWindow(w);
+    setSort(w === 'all' ? null : { key: w, dir: 'desc' });
+  }, []);
 
   const counts = useMemo(
     () =>
@@ -117,15 +151,18 @@ export default function App() {
 
   const visibleRows = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return categoryRows(category).filter((c) => {
+    const filtered = categoryRows(category).filter((c) => {
       if (term && !c.name.toLowerCase().includes(term) && !c.base.toLowerCase().includes(term)) return false;
       if (quickFilter === 'top10') return (c.rank ?? 999) <= 10 || coins.indexOf(c) < 10;
       if (quickFilter === 'abnormal') return (c.signal?.volumeRatio ?? 0) >= 1.5;
-      if (quickFilter === 'up') return (metricValue(c, metric) ?? 0) > 0;
-      if (quickFilter === 'down') return (metricValue(c, metric) ?? 0) < 0;
+      if (quickFilter === 'up') return isUp(c, metric);
+      if (quickFilter === 'down') return isDown(c, metric);
       return true;
     });
-  }, [categoryRows, category, search, quickFilter, metric, coins]);
+    if (!sort) return filtered;
+    const dir = sort.dir === 'desc' ? 1 : -1;
+    return [...filtered].sort((a, b) => dir * desc(sortValue(a, sort.key), sortValue(b, sort.key)));
+  }, [categoryRows, category, search, quickFilter, metric, coins, sort]);
 
   // Card "Em Destaque": sempre as 5 de maior momento, mesmo em dia de queda (o selo mostra a força)
   const trending = useMemo(() => coins.filter((c) => c.momentum != null).sort((a, b) => desc(a.momentum, b.momentum)), [coins]);
@@ -135,6 +172,8 @@ export default function App() {
   const openAgent = useCallback((question: string | null, tab: AgentTab = 'chat') => setAgent({ tab, question, key: Date.now() }), []);
   const closeAgent = useCallback(() => setAgent(null), []);
   const activeAlerts = alerts.filter((a) => a.triggeredAt == null).length;
+  // Enquanto a cotação USD/BRL não chega, mostra em US$ (já disponível) em vez de "—"
+  const displayCurrency = effectiveCurrency(currency, usdBrl);
 
   return (
     <LearnProvider enabled={learnMode}>
@@ -161,7 +200,7 @@ export default function App() {
           activeAlerts={activeAlerts}
         />
 
-        <main className="mx-auto grid max-w-[1920px] gap-6 px-4 py-6 min-[1760px]:grid-cols-[minmax(0,1fr)_360px]">
+        <main className="mx-auto grid max-w-[1920px] grid-cols-1 gap-6 px-3 py-6 sm:px-4 min-[1760px]:grid-cols-[minmax(0,1fr)_360px]">
           <section className="min-w-0 space-y-6">
             {learnMode && showLearnBanner && (
               <div className="flex items-start gap-3 rounded-xl border border-accent/30 bg-accent/5 p-3 text-sm">
@@ -180,7 +219,7 @@ export default function App() {
               overview={overview.data}
               overviewLoading={overview.loading}
               trending={trending}
-              currency={currency}
+              currency={displayCurrency}
               usdBrl={usdBrl}
               onSelect={setSelectedSymbol}
               onAsk={(q) => openAgent(q)}
@@ -189,7 +228,7 @@ export default function App() {
             <div className="overflow-hidden rounded-xl border border-line bg-card">
               <ActionBar
                 timeWindow={timeWindow}
-                onTimeWindowChange={setTimeWindow}
+                onTimeWindowChange={handleTimeWindow}
                 quickFilter={quickFilter}
                 onQuickFilterChange={setQuickFilter}
                 onAsk={(q) => openAgent(q)}
@@ -197,9 +236,12 @@ export default function App() {
               {error && coins.length === 0 && <p className="p-4 text-sm text-down">Erro ao carregar o mercado: {error}.</p>}
               <CryptoTable
                 rows={visibleRows}
-                currency={currency}
+                currency={displayCurrency}
                 usdBrl={usdBrl}
                 timeWindow={timeWindow}
+                sort={sort}
+                onSort={handleSort}
+                signalsLoading={signals.loading}
                 favorites={favorites}
                 onToggleFavorite={toggleFavorite}
                 onSelect={setSelectedSymbol}
@@ -221,6 +263,7 @@ export default function App() {
 
         <FooterTicker
           overview={overview.data}
+          currency={displayCurrency}
           usdBrl={usdBrl}
           latencyMs={latencyMs}
           socketStatus={socketStatus}
@@ -230,7 +273,7 @@ export default function App() {
         <AlertToasts fired={fired} onDismiss={dismissFired} />
 
         {selectedCoin && (
-          <ChartModal key={selectedCoin.symbol} coin={selectedCoin} currency={currency} usdBrl={usdBrl} onClose={closeModal} />
+          <ChartModal key={selectedCoin.symbol} coin={selectedCoin} currency={displayCurrency} usdBrl={usdBrl} onClose={closeModal} />
         )}
 
         {agent && (

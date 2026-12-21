@@ -5,6 +5,7 @@ import type { CoinView, Currency, NewsSentiment, Overview } from '../types';
 import { ChangeBadge } from './ChangeBadge';
 import { CoinIcon } from './CoinIcon';
 import { FearGreedGauge } from './FearGreedGauge';
+import { Skeleton } from './Skeleton';
 import { Term } from './Term';
 
 interface MarketStatusCardsProps {
@@ -30,7 +31,7 @@ function Card({ title, icon, children, action }: { title: ReactNode; icon: React
   );
 }
 
-function Skeleton({ lines = 4 }: { lines?: number }) {
+function CardSkeleton({ lines = 4 }: { lines?: number }) {
   return (
     <div className="space-y-2">
       {Array.from({ length: lines }).map((_, i) => (
@@ -62,11 +63,11 @@ export function MarketStatusCards({ overview, overviewLoading, trending, currenc
   const pulse = overview?.pulse ?? null;
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-4">
       {/* 1. Status do mercado */}
       <Card title="Status do Mercado" icon={<Gauge size={16} />}>
         {overviewLoading && !overview ? (
-          <Skeleton />
+          <CardSkeleton />
         ) : (
           <div className="flex flex-1 flex-col gap-3">
             <div className="flex flex-col items-center">
@@ -119,7 +120,17 @@ export function MarketStatusCards({ overview, overviewLoading, trending, currenc
         action={<span className="text-[10px] text-muted">ao vivo</span>}
       >
         {trending.length === 0 ? (
-          <p className="flex flex-1 items-center justify-center text-xs text-muted">Aguardando dados ao vivo...</p>
+          <ul className="space-y-2 px-2 pt-1" aria-label="Carregando destaques">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <li key={i} className="flex items-center gap-2.5">
+                <Skeleton className="h-5 w-5 rounded-full" />
+                <Skeleton className="w-12" />
+                <span className="flex-1" />
+                <Skeleton className="w-16" />
+                <Skeleton className="h-4 w-[68px] rounded-full" />
+              </li>
+            ))}
+          </ul>
         ) : (
           <ul className="space-y-0.5">
             {trending.slice(0, 5).map((coin, i) => {
@@ -151,7 +162,7 @@ export function MarketStatusCards({ overview, overviewLoading, trending, currenc
       {/* 3. Futuros */}
       <Card title={<Term term="longShort">Futuros BTC · Long × Short</Term>} icon={<Scale size={16} />}>
         {overviewLoading && !overview ? (
-          <Skeleton />
+          <CardSkeleton />
         ) : !fut ? (
           <p className="flex flex-1 items-center justify-center text-center text-xs text-muted">Binance Futures indisponível agora.</p>
         ) : (
@@ -202,7 +213,7 @@ export function MarketStatusCards({ overview, overviewLoading, trending, currenc
       {/* 4. Pulso */}
       <Card title="Pulso do Agente" icon={<Activity size={16} />}>
         {overviewLoading && !overview ? (
-          <Skeleton />
+          <CardSkeleton />
         ) : (
           <div className="flex flex-1 flex-col gap-3">
             {pulse ? (

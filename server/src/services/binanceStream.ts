@@ -137,7 +137,10 @@ export class BinanceStream extends EventEmitter {
   /** Cópia dos tickers com preço válido */
   getTicker(symbol: string): Ticker | undefined {
     const st = this.state.get(symbol);
-    return st && st.ticker.price > 0 ? { ...st.ticker } : undefined;
+    if (!st || st.ticker.price <= 0) return undefined;
+    // Moedas só aparecem depois de ter as estatísticas de 24h (evita 0% e volume 0 no primeiro instante)
+    if (symbol !== this.fxSymbol && st.ticker.open <= 0) return undefined;
+    return { ...st.ticker };
   }
 
   allTickers(): Ticker[] {
@@ -148,6 +151,7 @@ export class BinanceStream extends EventEmitter {
     this.stopped = false;
     this.connect();
     this.syncClock();
+    this.seed24h();
     this.seedHour();
     this.timers.push(
       setInterval(() => this.flushControl(), CONTROL_EVERY_MS),
@@ -290,6 +294,36 @@ export class BinanceStream extends EventEmitter {
       this.clockSynced = true;
     } catch (err) {
       console.warn('[binance] falha ao sincronizar relógio:', (err as Error).message);
+    }
+  }
+
+  /** Carga inicial via REST: preço e estatísticas de 24h de todos os pares em uma chamada */
+  private async seed24h(): Promise<void> {
+    try {
+      const symbols = encodeURIComponent(JSON.stringify(this.symbols));
+      const rows = await fetchJson<
+        { symbol: string; lastPrice: string; openPrice: string; highPrice: string; lowPrice: string; volume: string; quoteVolume: string; closeTime: number }[]
+      >(`${this.restBase}/api/v3/ticker/24hr?symbols=${symbols}`, {}, 8000);
+      for (const r of rows) {
+        const st = this.state.get(r.symbol);
+        if (!st) continue;
+        const t = st.ticker;
+        if (t.open <= 0) {
+          t.open = Number(r.openPrice);
+          t.high = Number(r.highPrice);
+          t.low = Number(r.lowPrice);
+          t.volume = Number(r.volume);
+          t.quoteVolume = Number(r.quoteVolume);
+        }
+        if (st.priceTime === 0) {
+          t.price = Number(r.lastPrice);
+          t.eventTime = r.closeTime;
+        }
+        this.recompute(st);
+        this.emit('update', r.symbol);
+      }
+    } catch (err) {
+      console.warn('[binance] falha na carga inicial de 24h:', (err as Error).message);
     }
   }
 
