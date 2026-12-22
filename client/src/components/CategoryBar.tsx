@@ -34,9 +34,9 @@ export function CategoryBar({
   portfolioLabel,
 }: CategoryBarProps) {
   return (
-    <nav className="border-b border-line bg-bg">
-      <div className="mx-auto flex max-w-[1920px] flex-wrap items-center gap-3 px-4 py-2">
-        <div className="-mx-1 flex min-w-0 basis-full gap-1 overflow-x-auto px-1 [scrollbar-width:none] lg:flex-1 lg:basis-auto lg:flex-wrap lg:overflow-visible" role="tablist" aria-label="Categorias">
+    <nav className="border-b border-line/80 bg-bg">
+      <div className="mx-auto flex max-w-[1920px] flex-wrap items-center gap-2.5 px-4 py-2">
+        <div className="-mx-1 flex min-w-0 basis-full gap-0.5 overflow-x-auto px-1 [scrollbar-width:none] xl:flex-1 xl:basis-auto xl:overflow-visible" role="tablist" aria-label="Categorias">
           {TABS.map(({ id, label, icon: Icon, hint, color }) => {
             const active = category === id;
             return (
@@ -47,36 +47,36 @@ export function CategoryBar({
                 aria-selected={active}
                 title={hint}
                 onClick={() => onCategoryChange(id)}
-                className={`relative flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
-                  active ? 'bg-card text-text' : 'text-muted hover:bg-card/60 hover:text-text'
+                className={`relative flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors sm:text-[13px] ${
+                  active ? 'text-text' : 'text-muted hover:text-text'
                 }`}
               >
-                <Icon size={15} className={active ? (color ?? 'text-text') : ''} />
+                <Icon size={14} className={active ? (color ?? 'text-text') : 'opacity-75'} />
                 {label}
-                <span className="rounded bg-bg/70 px-1.5 text-[10px] font-medium text-muted">{counts[id]}</span>
-                {active && <span className="absolute inset-x-3 -bottom-2 h-0.5 rounded-full bg-accent" />}
+                <span className="tabular text-[10px] font-medium text-muted">{counts[id]}</span>
+                {active && <span className="absolute inset-x-2 -bottom-2 h-0.5 rounded-full bg-accent" />}
               </button>
             );
           })}
         </div>
 
-        <label className="flex flex-1 items-center gap-2 rounded-lg border border-line bg-card px-3 py-2 text-sm focus-within:border-accent/60 lg:flex-none">
-          <Search size={15} className="text-muted" />
+        <label className="flex flex-1 items-center gap-2 rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs focus-within:border-accent/60 xl:flex-none">
+          <Search size={14} className="text-muted" />
           <input
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Buscar moeda ou ticker..."
             aria-label="Buscar moeda ou ticker"
-            className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted lg:w-40 xl:w-48"
+            className="w-full min-w-0 bg-transparent text-xs outline-none placeholder:text-muted xl:w-40"
           />
         </label>
 
         <button
           type="button"
           onClick={onOpenPortfolio}
-          className="flex items-center gap-2 rounded-lg border border-line bg-card px-3 py-2 text-sm font-semibold text-text transition-colors hover:border-accent/50 hover:text-accent"
+          className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs font-semibold text-text transition-colors hover:border-accent/50 hover:text-accent"
         >
-          <Wallet size={15} className="text-accent" />
+          <Wallet size={14} className="text-accent" />
           Minha Carteira
           {portfolioLabel && (
             <span className="tabular rounded bg-accent/15 px-1.5 py-0.5 text-[11px] text-accent">{portfolioLabel}</span>
@@ -86,9 +86,9 @@ export function CategoryBar({
         <button
           type="button"
           onClick={onQuickAlert}
-          className="flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-bg transition-opacity hover:opacity-90"
+          className="flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-bg transition-opacity hover:opacity-90"
         >
-          <BellRing size={15} />
+          <BellRing size={14} />
           Alerta Rápido
           {activeAlerts > 0 && <span className="rounded-full bg-bg/20 px-1.5 text-[11px]">{activeAlerts}</span>}
         </button>

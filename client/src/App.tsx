@@ -242,14 +242,14 @@ export default function App() {
           portfolioLabel={portfolioLabel}
         />
 
-        <main className="mx-auto grid max-w-[1920px] grid-cols-1 gap-6 px-3 py-6 sm:px-4 min-[1760px]:grid-cols-[minmax(0,1fr)_360px]">
-          <section className="min-w-0 space-y-6">
+        <main className="mx-auto grid max-w-[1920px] grid-cols-1 gap-5 px-3 py-4 sm:px-4 min-[1760px]:grid-cols-[minmax(0,1fr)_360px]">
+          <section className="min-w-0 space-y-4">
             {learnMode && showLearnBanner && (
-              <div className="flex items-start gap-3 rounded-xl border border-accent/30 bg-accent/5 p-3 text-sm">
-                <GraduationCap size={20} className="mt-0.5 shrink-0 text-accent" />
-                <p className="flex-1 text-text/90">
-                  <span className="font-semibold text-accent">Modo Aprenda Investindo ligado.</span> Passe o mouse nos termos com o ícone{' '}
-                  <span className="text-accent">ⓘ</span> para ver uma explicação simples. Clique em qualquer moeda para estudar o gráfico.
+              <div className="flex items-center gap-2.5 rounded-lg border border-line bg-card/70 px-3 py-2 text-xs">
+                <GraduationCap size={16} className="shrink-0 text-accent" />
+                <p className="flex-1 text-muted">
+                  <span className="font-semibold text-text">Modo Aprenda Investindo ativo:</span> passe o mouse nos termos com{' '}
+                  <span className="text-accent">ⓘ</span> ou clique em qualquer moeda para abrir o gráfico.
                 </p>
                 <button type="button" onClick={() => setShowLearnBanner(false)} aria-label="Fechar aviso" className="rounded p-1 text-muted hover:text-text">
                   <X size={14} />

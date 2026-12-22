@@ -1,4 +1,4 @@
-import { Activity, ArrowDownRight, ArrowUpRight, Crown, MessageCircleQuestion, Sparkles } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, Crown } from 'lucide-react';
 import type { QuickFilter, TimeWindow } from '../types';
 import { Term } from './Term';
 
@@ -81,17 +81,14 @@ export function ActionBar({ timeWindow, onTimeWindowChange, quickFilter, onQuick
       </div>
 
       <div className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible lg:pb-0">
-        <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-muted">
-          <Sparkles size={13} className="text-accent" /> Pergunte ao agente:
-        </span>
+        <span className="shrink-0 text-[11px] font-semibold text-muted">Pergunte:</span>
         {INSIGHT_QUESTIONS.map((q) => (
           <button
             key={q}
             type="button"
             onClick={() => onAsk(q)}
-            className="flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-bg/60 px-3 py-1.5 text-xs text-text transition-colors hover:border-accent/60 hover:text-accent"
+            className="shrink-0 rounded-md border border-line/80 bg-bg/40 px-2.5 py-1 text-xs text-muted transition-colors hover:border-accent/60 hover:text-text"
           >
-            <MessageCircleQuestion size={13} className="text-muted" />
             {q}
           </button>
         ))}

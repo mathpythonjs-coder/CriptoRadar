@@ -20,10 +20,10 @@ interface MarketStatusCardsProps {
 
 function Card({ title, icon, children, action }: { title: ReactNode; icon: ReactNode; children: ReactNode; action?: ReactNode }) {
   return (
-    <section className="flex min-h-[250px] flex-col rounded-xl border border-line bg-card p-4">
-      <header className="mb-3 flex items-center gap-2">
-        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-card-hover text-accent">{icon}</span>
-        <h2 className="flex-1 text-sm font-semibold">{title}</h2>
+    <section className="flex min-h-[225px] flex-col rounded-xl border border-line/80 bg-card p-4">
+      <header className="mb-3 flex items-center gap-2 border-b border-line/50 pb-2.5">
+        <span className="text-accent">{icon}</span>
+        <h2 className="flex-1 text-xs font-semibold uppercase tracking-wide text-text/90">{title}</h2>
         {action}
       </header>
       {children}
@@ -76,13 +76,13 @@ export function MarketStatusCards({ overview, overviewLoading, trending, currenc
               </Term>
               <FearGreedGauge value={fg?.value ?? null} label={fg?.label ?? (overview ? 'Indisponível' : null)} size={140} />
             </div>
-            <div className="grid grid-cols-2 gap-2 text-sm">
-              <div className="rounded-lg bg-bg/50 p-2">
+            <div className="grid grid-cols-2 gap-3 border-t border-line/60 pt-2.5 text-sm">
+              <div>
                 <p className="text-[10px] text-muted">Market Cap Global</p>
                 <p className="tabular font-semibold leading-tight">{formatCompactMoney(convert(global?.marketCapUsd, currency, usdBrl), currency)}</p>
                 <ChangeBadge value={global?.marketCapChange24h} className="text-[11px]" />
               </div>
-              <div className="rounded-lg bg-bg/50 p-2">
+              <div className="border-l border-line/60 pl-3">
                 <Term term="dominance" className="text-[10px] text-muted">
                   Dominância BTC
                 </Term>
@@ -90,19 +90,22 @@ export function MarketStatusCards({ overview, overviewLoading, trending, currenc
                 <p className="text-[11px] text-muted">ETH {global ? `${global.ethDominance.toFixed(1).replace('.', ',')}%` : '—'}</p>
               </div>
             </div>
-            <div>
+            <div className="border-t border-line/60 pt-2.5">
               <div className="flex items-center justify-between">
                 <Term term="altSeason" className="text-[11px] text-muted">
                   Altcoin Season
                 </Term>
                 <span className="tabular text-xs font-semibold">{alt ? `${alt.index}/100` : '—'}</span>
               </div>
-              <div className="relative mt-1.5 h-1.5 rounded-full bg-gradient-to-r from-[#F7931A] via-[#F0B90B] to-[#3B82F6]">
+              <div className="relative mt-1.5 h-1.5 rounded-full bg-line">
                 {alt && (
-                  <span
-                    className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-text"
-                    style={{ left: `${alt.index}%` }}
-                  />
+                  <>
+                    <div className="h-full rounded-full bg-accent/70" style={{ width: `${alt.index}%` }} />
+                    <span
+                      className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-card bg-text"
+                      style={{ left: `${alt.index}%` }}
+                    />
+                  </>
                 )}
               </div>
               <p className="mt-1 text-[10px] text-muted">
@@ -193,14 +196,14 @@ export function MarketStatusCards({ overview, overviewLoading, trending, currenc
                 </div>
               ))}
             </div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="rounded-lg bg-bg/50 p-2">
+            <div className="grid grid-cols-2 gap-3 border-t border-line/60 pt-2.5 text-xs">
+              <div>
                 <Term term="openInterest" className="text-[10px] text-muted">
                   Open Interest
                 </Term>
                 <p className="tabular font-semibold">{formatCompactMoney(convert(fut.openInterestUsd, currency, usdBrl), currency)}</p>
               </div>
-              <div className="rounded-lg bg-bg/50 p-2">
+              <div className="border-l border-line/60 pl-3">
                 <p className="text-[10px] text-muted">Volume 24h</p>
                 <p className="tabular font-semibold">{formatCompactMoney(convert(fut.volume24hUsd, currency, usdBrl), currency)}</p>
               </div>
@@ -217,12 +220,12 @@ export function MarketStatusCards({ overview, overviewLoading, trending, currenc
         ) : (
           <div className="flex flex-1 flex-col gap-3">
             {pulse ? (
-              <a href={pulse.link} target="_blank" rel="noopener noreferrer" className="group block rounded-lg bg-bg/50 p-3 transition-colors hover:bg-bg">
-                <div className="mb-1.5 flex items-center gap-2 text-[11px]">
+              <a href={pulse.link} target="_blank" rel="noopener noreferrer" className="group block border-b border-line/60 pb-2.5 transition-colors">
+                <div className="mb-1 flex items-center gap-2 text-[11px]">
                   <Newspaper size={12} className="text-accent" />
                   <span className="font-semibold text-accent">{pulse.source}</span>
                   <span className="text-muted">· {formatRelativeTime(pulse.publishedAt)}</span>
-                  <span className={`ml-auto rounded-full px-2 py-0.5 font-semibold ${SENTIMENT_STYLE[pulse.sentiment].className}`}>
+                  <span className={`ml-auto rounded px-1.5 py-0.5 text-[10px] font-semibold ${SENTIMENT_STYLE[pulse.sentiment].className}`}>
                     {SENTIMENT_STYLE[pulse.sentiment].label}
                   </span>
                 </div>
