@@ -80,16 +80,14 @@ export function NewsModal({ item, onExplainWithAgent, onClose }: NewsModalProps)
       aria-label={title}
     >
       <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-2xl sm:rounded-2xl">
-        <header className="flex items-start gap-3 border-b border-line p-4 sm:p-5">
-          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent">
-            <Newspaper size={17} />
-          </span>
+        <header className="flex items-start gap-2.5 border-b border-line/70 p-4 sm:p-5">
+          <Newspaper size={17} className="mt-1 shrink-0 text-accent" />
           <div className="min-w-0 flex-1">
             <div className="mb-1 flex flex-wrap items-center gap-2 text-xs">
-              <span className="rounded-full bg-accent/15 px-2 py-0.5 font-semibold text-accent">{item.source}</span>
+              <span className="font-semibold text-accent">{item.source}</span>
               {published && (
                 <span className="text-muted" title={new Date(published).toLocaleString('pt-BR')}>
-                  {formatRelativeTime(published)}
+                  · {formatRelativeTime(published)}
                 </span>
               )}
             </div>

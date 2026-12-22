@@ -135,15 +135,13 @@ export function AgentModal({ initialTab, initialQuestion, initialContext, coins,
       aria-label="Agente Analista"
     >
       <div className="flex h-[85dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-2xl sm:h-[680px] sm:rounded-2xl">
-        <header className="flex items-center gap-3 border-b border-line px-4 py-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent/15 text-accent">
-            <Bot size={20} />
-          </span>
+        <header className="flex items-center gap-2.5 border-b border-line/70 px-4 py-3">
+          <Bot size={18} className="text-accent" />
           <div className="flex-1">
-            <h2 className="font-semibold">Agente Analista</h2>
-            <p className="text-[11px] text-muted">Respostas montadas com os dados do painel neste momento</p>
+            <h2 className="text-sm font-semibold">Agente Analista</h2>
+            <p className="text-[11px] text-muted">Respostas com os dados ao vivo do painel</p>
           </div>
-          <div className="flex rounded-lg bg-bg p-1 text-xs font-semibold">
+          <div className="flex rounded-lg border border-line/70 bg-bg p-0.5 text-xs font-semibold">
             <button type="button" onClick={() => setTab('chat')} className={`rounded-md px-3 py-1 ${tab === 'chat' ? 'bg-card-hover text-accent' : 'text-muted'}`}>
               Perguntar
             </button>
@@ -177,14 +175,14 @@ export function AgentModal({ initialTab, initialQuestion, initialContext, coins,
               )}
             </div>
 
-            <div className="flex gap-2 overflow-x-auto border-t border-line px-4 py-2 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
+            <div className="flex gap-1.5 overflow-x-auto border-t border-line/70 px-4 py-2 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
               {INSIGHT_QUESTIONS.map((q) => (
                 <button
                   key={q}
                   type="button"
                   disabled={busy}
                   onClick={() => ask(q)}
-                  className="shrink-0 rounded-full border border-line px-3 py-1 text-[11px] text-muted transition-colors hover:border-accent/60 hover:text-accent disabled:opacity-50"
+                  className="shrink-0 rounded-md border border-line/80 bg-bg/40 px-2.5 py-1 text-[11px] text-muted transition-colors hover:border-accent/60 hover:text-text disabled:opacity-50"
                 >
                   {q}
                 </button>

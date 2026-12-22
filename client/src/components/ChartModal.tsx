@@ -503,7 +503,7 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
           </button>
         </header>
 
-        <div className="flex gap-px overflow-x-auto border-b border-line bg-line [scrollbar-width:none] sm:grid sm:grid-cols-5">
+        <div className="flex gap-px overflow-x-auto border-b border-line/70 bg-line/60 [scrollbar-width:none] sm:grid sm:grid-cols-5">
           {stats.map((s) => (
             <div key={s.label} className="min-w-[115px] shrink-0 bg-card px-3 py-2 sm:min-w-0 sm:px-4 sm:py-3">
               <p className="mb-0.5 text-[10px] text-muted sm:mb-1 sm:text-[11px]">
@@ -639,7 +639,7 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
                   >
                     {showBalloon ? (
                       <div
-                        className={`relative rounded-xl border bg-card px-3 py-2.5 text-[11px] shadow-lg ${liveInsight.zone.border}`}
+                        className={`relative rounded-lg border bg-card px-3 py-2.5 text-[11px] shadow-md ${liveInsight.zone.border}`}
                       >
                         <span
                           aria-hidden="true"

@@ -96,37 +96,35 @@ export function PortfolioModal({
       aria-label="Minha Carteira"
     >
       <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-2xl sm:rounded-2xl">
-        <header className="flex items-center gap-3 border-b border-line px-4 py-3.5 sm:px-5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent/15 text-accent">
-            <Wallet size={19} />
-          </span>
+        <header className="flex items-center gap-2.5 border-b border-line/70 px-4 py-3 sm:px-5">
+          <Wallet size={18} className="text-accent" />
           <div className="flex-1">
-            <h2 className="font-semibold">Minha Carteira</h2>
-            <p className="text-[11px] text-muted">Acompanhe seu saldo ao vivo (salvo apenas neste navegador)</p>
+            <h2 className="text-sm font-semibold">Minha Carteira</h2>
+            <p className="text-[11px] text-muted">Saldo ao vivo · salvo apenas neste navegador</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fechar"
-            className="rounded-lg p-2 text-muted hover:bg-card-hover hover:text-text"
+            className="rounded-lg p-1.5 text-muted hover:bg-card-hover hover:text-text"
           >
             <X size={18} />
           </button>
         </header>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-          {/* Resumo */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-line bg-bg/60 p-3">
+          {/* Resumo unificado com divisórias finas */}
+          <div className="grid grid-cols-1 divide-y divide-line/60 rounded-xl border border-line/80 bg-bg/40 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            <div className="p-3.5">
               <p className="text-[11px] text-muted">Valor atual</p>
               <p className="mt-1 text-lg font-bold text-text tabular">
                 {fmtTotal(rows.totalDisplay)}
               </p>
             </div>
 
-            <div className="rounded-xl border border-line bg-bg/60 p-3">
+            <div className="p-3.5">
               <label className="block text-[11px] text-muted">Total investido (R$ do bolso)</label>
-              <div className="mt-1 flex items-center rounded-lg border border-line bg-card px-2.5 py-1 focus-within:border-accent">
+              <div className="mt-1 flex items-center rounded-md border border-line bg-card px-2.5 py-1 focus-within:border-accent">
                 <span className="mr-2 text-xs text-muted">R$</span>
                 <input
                   type="text"
@@ -139,7 +137,7 @@ export function PortfolioModal({
               </div>
             </div>
 
-            <div className="rounded-xl border border-line bg-bg/60 p-3">
+            <div className="p-3.5">
               <p className="text-[11px] text-muted">Resultado no papel</p>
               {portfolio.investedBrl > 0 ? (
                 <p className={`mt-1 text-lg font-bold tabular ${pnlDisplay >= 0 ? 'text-up' : 'text-down'}`}>
@@ -153,14 +151,14 @@ export function PortfolioModal({
                   )}
                 </p>
               ) : (
-                <p className="mt-1 text-sm text-muted">Informe quanto investiu</p>
+                <p className="mt-1 text-xs text-muted">Informe quanto investiu</p>
               )}
             </div>
           </div>
 
           {/* Barra de alocação */}
           {rows.items.length > 0 && rows.totalUsd > 0 && (
-            <div className="rounded-xl border border-line bg-bg/40 p-3">
+            <div className="border-b border-line/60 pb-3.5">
               <p className="mb-2 text-[11px] font-medium text-muted">Distribuição da carteira</p>
               <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-line">
                 {rows.items.map((r, i) => {

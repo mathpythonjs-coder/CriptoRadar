@@ -15,11 +15,11 @@ export function NewsPanel({ onSelectArticle }: { onSelectArticle?: (item: NewsIt
   );
 
   return (
-    <section className="flex h-full max-h-[560px] flex-col overflow-hidden rounded-xl border border-line bg-card min-[1760px]:max-h-none">
-      <header className="flex items-center gap-2 border-b border-line p-4">
-        <Newspaper size={18} className="text-accent" />
+    <section className="flex h-full max-h-[560px] flex-col overflow-hidden rounded-xl border border-line/80 bg-card min-[1760px]:max-h-none">
+      <header className="flex items-center gap-2 border-b border-line/60 px-4 py-3">
+        <Newspaper size={16} className="text-accent" />
         <div className="flex-1">
-          <h2 className="text-sm font-semibold">Notícias do Mercado</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-text/90">Notícias do Mercado</h2>
           <p className="text-[11px] text-muted">
             {data ? `Atualizado às ${formatClock(data.updatedAt)} · a cada 5 min` : 'Carregando fontes...'}
           </p>
@@ -36,14 +36,14 @@ export function NewsPanel({ onSelectArticle }: { onSelectArticle?: (item: NewsIt
       </header>
 
       {sources.length > 1 && (
-        <div className="flex gap-1.5 overflow-x-auto border-b border-line px-4 py-2">
+        <div className="flex gap-1 overflow-x-auto border-b border-line/60 px-3 py-1.5 [scrollbar-width:none]">
           {['all', ...sources].map((s) => (
             <button
               key={s}
               type="button"
               onClick={() => setSource(s)}
-              className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                source === s ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-card-hover hover:text-text'
+              className={`shrink-0 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                source === s ? 'bg-card-hover text-accent' : 'text-muted hover:text-text'
               }`}
             >
               {s === 'all' ? 'Todas' : s}
