@@ -79,7 +79,22 @@ export default function App() {
   const { alerts, fired, addAlert, removeAlert, dismissFired } = useAlerts(tickers);
   const { portfolio, setInvestedBrl, upsertHolding, removeHolding } = usePortfolio();
 
-  const [currency, setCurrency] = useState<Currency>('BRL');
+  const [currency, setCurrencyState] = useState<Currency>(() => {
+    try {
+      const saved = localStorage.getItem('criptoradar:currency');
+      return saved === 'USD' || saved === 'BRL' ? saved : 'BRL';
+    } catch {
+      return 'BRL';
+    }
+  });
+  const setCurrency = useCallback((c: Currency) => {
+    setCurrencyState(c);
+    try {
+      localStorage.setItem('criptoradar:currency', c);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
   const [learnMode, setLearnMode] = useState(true);
   const [showLearnBanner, setShowLearnBanner] = useState(true);
   const [category, setCategory] = useState<Category>('top');
@@ -189,6 +204,7 @@ export default function App() {
   const displayCurrency = effectiveCurrency(currency, usdBrl);
   const portfolioLabel = useMemo(() => {
     if (portfolio.holdings.length === 0) return null;
+    if (currency === 'BRL' && usdBrl == null) return null;
     const bySym = new Map(coins.map((c) => [c.symbol, c]));
     const totalUsd = portfolio.holdings.reduce((s, h) => {
       const c = bySym.get(h.symbol);
@@ -197,7 +213,7 @@ export default function App() {
     }, 0);
     const val = convert(totalUsd, displayCurrency, usdBrl);
     return val != null && val > 0 ? formatPrice(val, displayCurrency) : null;
-  }, [portfolio.holdings, coins, displayCurrency, usdBrl]);
+  }, [portfolio.holdings, coins, currency, displayCurrency, usdBrl]);
 
   return (
     <LearnProvider enabled={learnMode}>

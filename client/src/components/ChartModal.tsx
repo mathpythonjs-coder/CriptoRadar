@@ -441,7 +441,7 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
       distFromLowText: fmtPct(distFromLow),
       distToHighText: fmtPct(distToHigh),
       rangePct,
-      summary: tags.slice(0, 3).join(' · ') || 'Acompanhando movimento ao vivo',
+      summary: tags.slice(0, 4).join(' · ') || 'Acompanhando movimento ao vivo',
       cue,
     };
   }, [lastCandle, ticker?.price, currency, usdBrl, coin.signal, coin.sparkline, chartExtremes, fearGreedValue]);
@@ -475,7 +475,7 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
       aria-label={`Gráfico de ${coin.name}`}
     >
       <div className="flex max-h-[100dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-2xl sm:rounded-2xl">
-        <header className="flex flex-wrap items-start gap-4 border-b border-line p-4 sm:p-5">
+        <header className="flex flex-wrap items-start gap-3 border-b border-line p-3 sm:gap-4 sm:p-5">
           <div className="flex items-center gap-3">
             <CoinIcon image={coin.image} base={coin.base} size={40} />
             <div>
@@ -503,18 +503,18 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
           </button>
         </header>
 
-        <div className="grid grid-cols-2 gap-px border-b border-line bg-line sm:grid-cols-5">
+        <div className="flex gap-px overflow-x-auto border-b border-line bg-line [scrollbar-width:none] sm:grid sm:grid-cols-5">
           {stats.map((s) => (
-            <div key={s.label} className="bg-card px-4 py-3">
-              <p className="mb-1 text-[11px] text-muted">
+            <div key={s.label} className="min-w-[115px] shrink-0 bg-card px-3 py-2 sm:min-w-0 sm:px-4 sm:py-3">
+              <p className="mb-0.5 text-[10px] text-muted sm:mb-1 sm:text-[11px]">
                 <Term term={s.term}>{s.label}</Term>
               </p>
-              <div className="tabular text-sm font-semibold [&>div]:items-start [&_span]:px-0">{s.value}</div>
+              <div className="tabular text-xs font-semibold sm:text-sm [&>div]:items-start [&_span]:px-0">{s.value}</div>
             </div>
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 sm:gap-3 sm:px-5 sm:py-3">
           <Term term="timeframe" className="text-xs text-muted">
             Tempo gráfico
           </Term>

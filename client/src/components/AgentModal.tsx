@@ -177,7 +177,7 @@ export function AgentModal({ initialTab, initialQuestion, initialContext, coins,
               )}
             </div>
 
-            <div className="flex gap-2 overflow-x-auto border-t border-line px-4 py-2">
+            <div className="flex gap-2 overflow-x-auto border-t border-line px-4 py-2 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
               {INSIGHT_QUESTIONS.map((q) => (
                 <button
                   key={q}

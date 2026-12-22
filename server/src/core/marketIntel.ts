@@ -980,7 +980,7 @@ function extractMeta(html: string, key: string): string | null {
 }
 
 const BOILERPLATE_RE =
-  /^(leia mais|read more|continue reading|continue lendo|assine|inscreva-se|cadastre-se|sigam?-nos|publicidade|advertisement|cookie|aceitar|compartilhe|share this|related|veja também)/i;
+  /^(leia mais|read more|continue reading|continue lendo|assine|inscreva-se|cadastre-se|sigam?-nos|publicidade|advertisement|cookie|aceitar|compartilhe|share this|related|veja também|magazine\s*:)/i;
 
 export interface NewsArticleResult {
   title: string;
@@ -1064,6 +1064,8 @@ export async function getNewsArticle(rawUrl: string): Promise<NewsArticleResult>
             decode(m[1].replace(/<[^>]+>/g, ' '))
               .replace(/\s+/g, ' ')
               .replace(/\s+([.,;:!?])/g, '$1')
+              .replace(/\(\s+/g, '(')
+              .replace(/\s+\)/g, ')')
               .trim(),
           )
           .filter((p) => p.length >= 30 && !BOILERPLATE_RE.test(p))
@@ -1334,11 +1336,45 @@ export async function answerAgent(question: string, context?: AgentContextPayloa
 
     try {
       if (context?.article) {
+        const fullText = `${context.article.title} ${context.article.summary ?? ''}`;
+        const coinsFound = mentionedCoins(fullText).map((s) => s.replace('USDT', ''));
+        const score = scoreText(fullText);
+        const sent = toSentiment(score);
+        const sentLabel =
+          sent === 'positivo' ? '🟢 Positivo' : sent === 'alerta' ? '🔴 Alerta / Pressão' : '⚪ Neutro';
+        const drivers: string[] = [];
+        if (/fed|juros|rate|inflac|cpi|pce|dolar|dollar|treasury|macro|bank|ecb/i.test(fullText)) {
+          drivers.push('cenário macroeconômico e juros (afeta o apetite por risco no mercado inteiro)');
+        }
+        if (/etf|institucional|blackrock|inflow|outflow|fundo/i.test(fullText)) {
+          drivers.push('fluxo de capital institucional / ETFs');
+        }
+        if (/hack|ataque|attack|exploit|cyber|roubo|fraude|scam|breach/i.test(fullText)) {
+          drivers.push('segurança / risco cibernético (vale redobrar atenção se envolver um protocolo específico)');
+        }
+        if (/sec|regula|lei|ban|proib|processo|lawsuit|prisao|arrest/i.test(fullText)) {
+          drivers.push('regulação ou questão jurídica');
+        }
+        if (/opcoes|options|futur|liquidac|leverage|alavanc/i.test(fullText)) {
+          drivers.push('derivativos e alavancagem (costuma gerar volatilidade de curto prazo)');
+        }
+        const driverText =
+          drivers.length > 0 ? drivers.join('; ') : 'movimentação pontual do noticiário cripto';
+        const assetsText =
+          coinsFound.length > 0 ? coinsFound.join(', ') : 'Mercado geral (BTC como termômetro)';
+        const advice =
+          sent === 'alerta'
+            ? 'Em notícias de pressão ou risco, evite agir no impulso: acompanhe se o movimento é só volatilidade de curto prazo ou se altera os fundamentos da moeda.'
+            : sent === 'positivo'
+              ? 'Notícia com tom favorável ajuda o sentimento, mas evite comprar no pico de euforia — observe sempre o RSI e a faixa de 7 dias.'
+              : 'Notícia informativa sem sinal extremo; mantenha seu plano gradual de aportes sem pressa.';
+
         return [
           `**Impacto da notícia — ${context.article.source}**`,
           `• **Manchete:** ${context.article.title}`,
-          `• **Contexto:** ${context.article.summary || 'Notícia focada em movimentação recente do mercado cripto.'}`,
-          '• **Como ler para os aportes:** Observe se o tema afeta apenas o curto prazo (volatilidade/noticiário macro) ou os fundamentos de longo prazo antes de decidir.',
+          `• **Leitura rápida:** ${sentLabel} · **Ativos citados:** ${assetsText}`,
+          `• **Tema principal:** ${driverText}.`,
+          `• **Como ler para os aportes:** ${advice}`,
         ].join('\n');
       }
       if (context?.coin && /aporte|momento|comprar|entrada|termometro|analis/.test(q)) {

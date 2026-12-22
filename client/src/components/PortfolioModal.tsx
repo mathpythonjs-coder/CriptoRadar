@@ -66,6 +66,8 @@ export function PortfolioModal({
     return { items, totalUsd, totalDisplay, totalBrl };
   }, [portfolio.holdings, coins, currency, usdBrl]);
 
+  const fmtTotal = (v: number) =>
+    v === 0 ? (currency === 'BRL' ? 'R$ 0,00' : 'US$ 0.00') : formatPrice(v, currency);
   const investedDisplay =
     currency === 'BRL' ? portfolio.investedBrl : usdBrl && usdBrl > 0 ? portfolio.investedBrl / usdBrl : 0;
   const pnlDisplay = rows.totalDisplay - investedDisplay;
@@ -118,14 +120,14 @@ export function PortfolioModal({
             <div className="rounded-xl border border-line bg-bg/60 p-3">
               <p className="text-[11px] text-muted">Valor atual</p>
               <p className="mt-1 text-lg font-bold text-text tabular">
-                {formatPrice(rows.totalDisplay, currency)}
+                {fmtTotal(rows.totalDisplay)}
               </p>
             </div>
 
             <div className="rounded-xl border border-line bg-bg/60 p-3">
               <label className="block text-[11px] text-muted">Total investido (R$ do bolso)</label>
               <div className="mt-1 flex items-center rounded-lg border border-line bg-card px-2.5 py-1 focus-within:border-accent">
-                <span className="mr-1.5 text-xs text-muted">R$</span>
+                <span className="mr-2 text-xs text-muted">R$</span>
                 <input
                   type="text"
                   inputMode="decimal"
@@ -232,7 +234,7 @@ export function PortfolioModal({
             </div>
           ) : (
             <div className="rounded-xl border border-dashed border-line p-5 text-center text-xs text-muted">
-              Nenhuma moeda cadastrada ainda. Use o formulário abaixo para adicionar suas quantidades (ex.: `0,00006817` BTC).
+              Nenhuma moeda cadastrada ainda. Use o formulário abaixo para adicionar suas quantidades (ex.: 0,00006817 BTC).
             </div>
           )}
 
