@@ -35,7 +35,7 @@ export function CategoryBar({
 }: CategoryBarProps) {
   return (
     <nav className="border-b border-line/80 bg-bg">
-      <div className="mx-auto flex max-w-[1920px] flex-wrap items-center gap-2.5 px-4 py-2">
+      <div className="mx-auto flex max-w-[1920px] flex-wrap items-center gap-2 px-3 py-2 sm:px-4">
         <div className="-mx-1 flex min-w-0 basis-full gap-0.5 overflow-x-auto px-1 [scrollbar-width:none] xl:flex-1 xl:basis-auto xl:overflow-visible" role="tablist" aria-label="Categorias">
           {TABS.map(({ id, label, icon: Icon, hint, color }) => {
             const active = category === id;
@@ -47,11 +47,11 @@ export function CategoryBar({
                 aria-selected={active}
                 title={hint}
                 onClick={() => onCategoryChange(id)}
-                className={`relative flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors sm:text-[13px] ${
+                className={`relative flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors sm:text-[13px] ${
                   active ? 'text-text' : 'text-muted hover:text-text'
                 }`}
               >
-                <Icon size={14} className={active ? (color ?? 'text-text') : 'opacity-75'} />
+                <Icon size={13} className={active ? (color ?? 'text-text') : 'opacity-75'} />
                 {label}
                 <span className="tabular text-[10px] font-medium text-muted">{counts[id]}</span>
                 {active && <span className="absolute inset-x-2 -bottom-2 h-0.5 rounded-full bg-accent" />}
@@ -60,21 +60,21 @@ export function CategoryBar({
           })}
         </div>
 
-        <label className="flex flex-1 items-center gap-2 rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs focus-within:border-accent/60 xl:flex-none">
+        <label className="flex basis-full items-center gap-2 rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs focus-within:border-accent/60 sm:basis-auto sm:flex-1 xl:flex-none">
           <Search size={14} className="text-muted" />
           <input
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Buscar moeda ou ticker..."
             aria-label="Buscar moeda ou ticker"
-            className="w-full min-w-0 bg-transparent text-xs outline-none placeholder:text-muted xl:w-40"
+            className="w-full min-w-0 bg-transparent text-xs outline-none placeholder:text-muted xl:w-28 2xl:w-40"
           />
         </label>
 
         <button
           type="button"
           onClick={onOpenPortfolio}
-          className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs font-semibold text-text transition-colors hover:border-accent/50 hover:text-accent"
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs font-semibold text-text transition-colors hover:border-accent/50 hover:text-accent sm:flex-none"
         >
           <Wallet size={14} className="text-accent" />
           Minha Carteira
@@ -86,7 +86,7 @@ export function CategoryBar({
         <button
           type="button"
           onClick={onQuickAlert}
-          className="flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-bg transition-opacity hover:opacity-90"
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-bg transition-opacity hover:opacity-90 sm:flex-none"
         >
           <BellRing size={14} />
           Alerta Rápido

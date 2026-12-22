@@ -325,6 +325,13 @@ function parseFeed(xml: string, source: string): NewsItem[] {
       .filter((p) => p.length >= 30 && !BOILERPLATE_RE.test(p))
       .slice(0, 28);
     const score = scoreText(`${title} ${summary}`);
+    const coins = mentionedCoins(`${title} ${summary}`);
+    const isCryptoRelevant =
+      coins.length > 0 ||
+      /\b(cripto|crypto|bitcoin|btc|ethereum|ether|eth|solana|sol|blockchain|token|defi|nft|stablecoin|usdt|usdc|binance|coinbase|exchange|etf|sec|fed|juros|dolar|web3|miner|staking|altcoin|halving|carteira|wallet)\b/i.test(
+        normalize(`${title} ${summary}`),
+      );
+    if (!isCryptoRelevant) continue;
     items.push({
       id: link,
       title,
@@ -335,7 +342,7 @@ function parseFeed(xml: string, source: string): NewsItem[] {
       image,
       score,
       sentiment: toSentiment(score),
-      coins: mentionedCoins(`${title} ${summary}`),
+      coins,
       ...(encodedParas.length >= 2 ? { contentParagraphs: encodedParas } : {}),
     });
   }
@@ -1342,20 +1349,24 @@ export async function answerAgent(question: string, context?: AgentContextPayloa
         const sent = toSentiment(score);
         const sentLabel =
           sent === 'positivo' ? '🟢 Positivo' : sent === 'alerta' ? '🔴 Alerta / Pressão' : '⚪ Neutro';
+        const normFull = normalize(fullText);
         const drivers: string[] = [];
-        if (/fed|juros|rate|inflac|cpi|pce|dolar|dollar|treasury|macro|bank|ecb/i.test(fullText)) {
+        if (/\b(fed|juros|rates?|inflac|cpi|pce|dolar|dollar|treasury|macro|ecb)\b/i.test(normFull)) {
           drivers.push('cenário macroeconômico e juros (afeta o apetite por risco no mercado inteiro)');
         }
-        if (/etf|institucional|blackrock|inflow|outflow|fundo/i.test(fullText)) {
+        if (/\b(treasury|tesouraria|supply|oferta|acumul|holds?|reserves?|reserva|paper loss)\b/i.test(normFull)) {
+          drivers.push('acúmulo institucional / movimentação de oferta no mercado');
+        }
+        if (/\b(etf|etfs|institucional|blackrock|inflow|outflow)\b/i.test(normFull)) {
           drivers.push('fluxo de capital institucional / ETFs');
         }
-        if (/hack|ataque|attack|exploit|cyber|roubo|fraude|scam|breach/i.test(fullText)) {
+        if (/\b(hack|ataque|attack|exploit|cyber|roubo|fraude|scam|breach)\b/i.test(normFull)) {
           drivers.push('segurança / risco cibernético (vale redobrar atenção se envolver um protocolo específico)');
         }
-        if (/sec|regula|lei|ban|proib|processo|lawsuit|prisao|arrest/i.test(fullText)) {
+        if (/\b(sec|regula|regulacao|lei|ban|proib|processo|lawsuit|prisao|arrest)\b/i.test(normFull)) {
           drivers.push('regulação ou questão jurídica');
         }
-        if (/opcoes|options|futur|liquidac|leverage|alavanc/i.test(fullText)) {
+        if (/\b(opcoes|options|futuros|futures|liquidac|leverage|alavanc)\b/i.test(normFull)) {
           drivers.push('derivativos e alavancagem (costuma gerar volatilidade de curto prazo)');
         }
         const driverText =
