@@ -15,6 +15,7 @@ import {
 } from 'lightweight-charts';
 import { Bot, Info, Loader2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useModalFocus } from '../hooks/useModalFocus';
 import { api } from '../lib/api';
 import { COIN_PROFILES } from '../lib/coinProfiles';
 import { convert, formatCompactMoney, formatPercentAbs, formatPrice, priceDecimals } from '../lib/format';
@@ -92,6 +93,7 @@ function calcEmaSeries(data: Candle[], period: number): LineData<UTCTimestamp>[]
 
 export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAnalyzeAporte, onClose }: ChartModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const volumeRef = useRef<ISeriesApi<'Histogram'> | null>(null);
@@ -113,17 +115,7 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
   const ticker = coin.ticker;
   const volatility = ticker && ticker.low > 0 ? ((ticker.high - ticker.low) / ticker.low) * 100 : null;
 
-  // Fecha com ESC e trava a rolagem da página por trás do modal
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-    };
-  }, [onClose]);
+  useModalFocus(dialogRef, onClose);
 
   // Cria o gráfico uma vez
   useEffect(() => {
@@ -417,10 +409,10 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
 
     const zone =
       score >= 2
-        ? { label: 'Bom p/ aporte', dot: '🟢', border: 'border-up/45', text: 'text-up', bar: 'bg-up' }
+        ? { label: 'Bom p/ aporte', dotClass: 'bg-up', border: 'border-up/45', text: 'text-up', bar: 'bg-up' }
         : score <= -1
-          ? { label: 'Esticado (cautela)', dot: '🔴', border: 'border-down/45', text: 'text-down', bar: 'bg-down' }
-          : { label: 'Neutro / aguardar', dot: '🟡', border: 'border-accent/45', text: 'text-accent', bar: 'bg-accent' };
+          ? { label: 'Esticado (cautela)', dotClass: 'bg-down', border: 'border-down/45', text: 'text-down', bar: 'bg-down' }
+          : { label: 'Neutro / aguardar', dotClass: 'bg-accent', border: 'border-accent/45', text: 'text-accent', bar: 'bg-accent' };
 
     let cue = '';
     if (score < 2 && liveDisplay != null) {
@@ -474,7 +466,7 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
       aria-modal="true"
       aria-label={`Gráfico de ${coin.name}`}
     >
-      <div className="flex max-h-[100dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-2xl sm:rounded-2xl">
+      <div ref={dialogRef} className="flex max-h-[100dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-2xl sm:rounded-2xl">
         <header className="flex flex-wrap items-start gap-3 border-b border-line p-3 sm:gap-4 sm:p-5">
           <div className="flex items-center gap-3">
             <CoinIcon image={coin.image} base={coin.base} size={40} />
@@ -488,9 +480,9 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
             </div>
           </div>
 
-          <div className="flex items-end gap-3">
+          <div className="flex items-center gap-3">
             {ticker && <PriceCell usd={ticker.price} usdBrl={usdBrl} currency={currency} size="lg" />}
-            <ChangeBadge value={ticker?.changePercent} className="mb-5 text-sm" />
+            <ChangeBadge value={ticker?.changePercent} className="text-sm" />
           </div>
 
           <button
@@ -646,8 +638,9 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
                           className="absolute -left-1.5 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rotate-45 border-b border-l border-line bg-card"
                         />
                         <div className="flex items-center justify-between gap-2">
-                          <span className={`font-bold ${liveInsight.zone.text}`}>
-                            {liveInsight.zone.dot} {liveInsight.zone.label}
+                          <span className={`inline-flex items-center gap-1.5 font-bold ${liveInsight.zone.text}`}>
+                            <span className={`h-2 w-2 rounded-full ${liveInsight.zone.dotClass}`} aria-hidden="true" />
+                            {liveInsight.zone.label}
                           </span>
                           <button
                             type="button"
@@ -712,9 +705,10 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
                         type="button"
                         onClick={() => setShowBalloon(true)}
                         title="Mostrar leitura ao vivo do agente"
-                        className={`w-full rounded-full border bg-card px-2.5 py-1 text-[11px] font-semibold shadow-md ${liveInsight.zone.border} ${liveInsight.zone.text}`}
+                        className={`inline-flex w-full items-center justify-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-[11px] font-semibold shadow-md ${liveInsight.zone.border} ${liveInsight.zone.text}`}
                       >
-                        {liveInsight.zone.dot} {liveInsight.zone.label}
+                        <span className={`h-2 w-2 rounded-full ${liveInsight.zone.dotClass}`} aria-hidden="true" />
+                        {liveInsight.zone.label}
                       </button>
                     )}
                   </div>
@@ -724,8 +718,9 @@ export function ChartModal({ coin, currency, usdBrl, fearGreedValue = null, onAn
               {/* Mobile: faixa compacta abaixo do gráfico */}
               <div className="border-t border-line/60 bg-bg/30 px-4 py-2.5 text-[11px] md:hidden">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className={`font-bold ${liveInsight.zone.text}`}>
-                    {liveInsight.zone.dot} {liveInsight.zone.label}
+                  <span className={`inline-flex items-center gap-1.5 font-bold ${liveInsight.zone.text}`}>
+                    <span className={`h-2 w-2 rounded-full ${liveInsight.zone.dotClass}`} aria-hidden="true" />
+                    {liveInsight.zone.label}
                   </span>
                   <span className="font-semibold text-text tabular">{liveInsight.priceText}</span>
                 </div>

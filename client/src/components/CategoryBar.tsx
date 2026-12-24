@@ -1,4 +1,4 @@
-import { BellRing, Flame, LayoutList, Search, Star, TrendingDown, TrendingUp, Wallet, Waves, type LucideIcon } from 'lucide-react';
+import { BellRing, Flame, LayoutList, Search, Star, TrendingDown, TrendingUp, Wallet, Waves, X, type LucideIcon } from 'lucide-react';
 import type { Category } from '../types';
 
 interface CategoryBarProps {
@@ -53,7 +53,7 @@ export function CategoryBar({
               >
                 <Icon size={13} className={active ? (color ?? 'text-text') : 'opacity-75'} />
                 {label}
-                <span className="tabular text-[10px] font-medium text-muted">{counts[id]}</span>
+                <span className="tabular text-[11px] font-medium text-muted">{counts[id]}</span>
                 {active && <span className="absolute inset-x-2 -bottom-2 h-0.5 rounded-full bg-accent" />}
               </button>
             );
@@ -69,6 +69,16 @@ export function CategoryBar({
             aria-label="Buscar moeda ou ticker"
             className="w-full min-w-0 bg-transparent text-xs outline-none placeholder:text-muted xl:w-28 2xl:w-40"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => onSearchChange('')}
+              aria-label="Limpar busca"
+              className="rounded p-0.5 text-muted hover:text-text"
+            >
+              <X size={13} />
+            </button>
+          )}
         </label>
 
         <button

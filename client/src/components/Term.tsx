@@ -1,5 +1,5 @@
 import { Info } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { GLOSSARY, type GlossaryKey } from '../lib/glossary';
 import { useLearnMode } from '../lib/learn';
@@ -19,16 +19,22 @@ interface Position {
 export function Term({ term, children, className = '' }: { term: GlossaryKey; children: ReactNode; className?: string }) {
   const enabled = useLearnMode();
   const ref = useRef<HTMLSpanElement>(null);
+  const tooltipId = useId();
   const [position, setPosition] = useState<Position | null>(null);
 
   useEffect(() => {
     if (!position) return;
     const hide = () => setPosition(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPosition(null);
+    };
     window.addEventListener('scroll', hide, true);
     window.addEventListener('resize', hide);
+    window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('scroll', hide, true);
       window.removeEventListener('resize', hide);
+      window.removeEventListener('keydown', onKey);
     };
   }, [position]);
 
@@ -49,6 +55,7 @@ export function Term({ term, children, className = '' }: { term: GlossaryKey; ch
     <span
       ref={ref}
       tabIndex={0}
+      aria-describedby={position ? tooltipId : undefined}
       onMouseEnter={show}
       onMouseLeave={() => setPosition(null)}
       onFocus={show}
@@ -60,6 +67,7 @@ export function Term({ term, children, className = '' }: { term: GlossaryKey; ch
       {position &&
         createPortal(
           <div
+            id={tooltipId}
             role="tooltip"
             style={{
               position: 'fixed',

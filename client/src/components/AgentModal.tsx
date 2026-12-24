@@ -1,8 +1,9 @@
 import { Bell, Bot, Loader2, Send, Trash2, X } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useModalFocus } from '../hooks/useModalFocus';
 import { api } from '../lib/api';
-import { formatPrice } from '../lib/format';
-import type { AgentContextPayload, CoinView, PriceAlert } from '../types';
+import { convert, formatPrice } from '../lib/format';
+import type { AgentContextPayload, CoinView, Currency, PriceAlert } from '../types';
 import { INSIGHT_QUESTIONS } from './ActionBar';
 
 export type AgentTab = 'chat' | 'alerts';
@@ -13,6 +14,8 @@ interface AgentModalProps {
   initialContext?: AgentContextPayload;
   coins: CoinView[];
   alerts: PriceAlert[];
+  currency: Currency;
+  usdBrl: number | null;
   onAddAlert: (a: Omit<PriceAlert, 'id' | 'createdAt' | 'triggeredAt'>) => void;
   onRemoveAlert: (id: string) => void;
   onClose: () => void;
@@ -55,7 +58,7 @@ function AgentText({ text }: { text: string }) {
 
 let nextId = 1;
 
-export function AgentModal({ initialTab, initialQuestion, initialContext, coins, alerts, onAddAlert, onRemoveAlert, onClose }: AgentModalProps) {
+export function AgentModal({ initialTab, initialQuestion, initialContext, coins, alerts, currency, usdBrl, onAddAlert, onRemoveAlert, onClose }: AgentModalProps) {
   const [tab, setTab] = useState<AgentTab>(initialTab);
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -67,14 +70,19 @@ export function AgentModal({ initialTab, initialQuestion, initialContext, coins,
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const askedInitial = useRef(false);
 
   // Formulário de alerta
   const [alertSymbol, setAlertSymbol] = useState(coins[0]?.symbol ?? 'BTCUSDT');
   const [condition, setCondition] = useState<'above' | 'below'>('above');
   const selected = coins.find((c) => c.symbol === alertSymbol);
-  const livePrice = selected?.ticker?.price ?? null;
+  const liveUsd = selected?.ticker?.price ?? null;
+  const liveDisplay = convert(liveUsd, currency, usdBrl);
   const [targetPrice, setTargetPrice] = useState('');
+  const [alertError, setAlertError] = useState<string | null>(null);
+
+  useModalFocus(dialogRef, onClose);
 
   const ask = async (question: string) => {
     const q = question.trim();
@@ -106,20 +114,23 @@ export function AgentModal({ initialTab, initialQuestion, initialContext, coins,
   }, [messages, busy]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  useEffect(() => {
-    if (livePrice && targetPrice === '') setTargetPrice(String(Number(livePrice.toPrecision(6))));
+    if (liveDisplay && targetPrice === '') setTargetPrice(String(Number(liveDisplay.toPrecision(6))));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [alertSymbol, livePrice != null]);
+  }, [alertSymbol, liveDisplay != null, currency]);
 
   const submitAlert = () => {
-    const price = Number(targetPrice.replace(',', '.'));
-    if (!selected || !Number.isFinite(price) || price <= 0) return;
-    onAddAlert({ symbol: selected.symbol, base: selected.base, condition, price });
+    const raw = Number(targetPrice.replace(',', '.'));
+    if (!selected || !Number.isFinite(raw) || raw <= 0) {
+      setAlertError('Informe um preço-alvo válido maior que zero.');
+      return;
+    }
+    const priceUsd = currency === 'BRL' ? (usdBrl && usdBrl > 0 ? raw / usdBrl : null) : raw;
+    if (priceUsd == null || !Number.isFinite(priceUsd) || priceUsd <= 0) {
+      setAlertError('Aguardando cotação USD/BRL para converter o alerta.');
+      return;
+    }
+    setAlertError(null);
+    onAddAlert({ symbol: selected.symbol, base: selected.base, condition, price: priceUsd });
     setTargetPrice('');
   };
 
@@ -134,7 +145,7 @@ export function AgentModal({ initialTab, initialQuestion, initialContext, coins,
       aria-modal="true"
       aria-label="Agente Analista"
     >
-      <div className="flex h-[85dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-2xl sm:h-[680px] sm:rounded-2xl">
+      <div ref={dialogRef} className="flex h-[85dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-2xl sm:h-[680px] sm:rounded-2xl">
         <header className="flex items-center gap-2.5 border-b border-line/70 px-4 py-3">
           <Bot size={18} className="text-accent" />
           <div className="flex-1">
@@ -236,21 +247,25 @@ export function AgentModal({ initialTab, initialQuestion, initialContext, coins,
                   <option value="below">cair abaixo de</option>
                 </select>
                 <label className="flex items-center gap-2 rounded-lg border border-line bg-card px-3 text-sm focus-within:border-accent/60">
-                  <span className="text-muted">US$</span>
+                  <span className="text-muted">{currency === 'BRL' ? 'R$' : 'US$'}</span>
                   <input
                     value={targetPrice}
-                    onChange={(e) => setTargetPrice(e.target.value)}
+                    onChange={(e) => {
+                      setTargetPrice(e.target.value);
+                      if (alertError) setAlertError(null);
+                    }}
                     inputMode="decimal"
                     className="w-full bg-transparent py-2 outline-none"
-                    aria-label="Preço-alvo em dólares"
+                    aria-label={currency === 'BRL' ? 'Preço-alvo em reais' : 'Preço-alvo em dólares'}
                   />
                 </label>
                 <button type="button" onClick={submitAlert} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-bg">
                   Criar
                 </button>
               </div>
-              <p className="mt-2 text-[11px] text-muted">
-                Preço agora: <span className="tabular text-text">{formatPrice(livePrice, 'USD')}</span>. O alerta fica salvo neste navegador e dispara com
+              {alertError && <p className="mt-2 text-xs text-down">{alertError}</p>}
+              <p className="mt-2 text-xs text-muted">
+                Preço agora: <span className="tabular text-text">{formatPrice(liveDisplay, currency)}</span>. O alerta fica salvo neste navegador e dispara com
                 a página aberta (com aviso na tela e notificação do sistema, se você permitir).
               </p>
             </div>
@@ -266,7 +281,7 @@ export function AgentModal({ initialTab, initialQuestion, initialContext, coins,
                       <Bell size={14} className="text-accent" />
                       <span className="flex-1">
                         <strong>{a.base}</strong> {a.condition === 'above' ? 'subir acima de' : 'cair abaixo de'}{' '}
-                        <span className="tabular">{formatPrice(a.price, 'USD')}</span>
+                        <span className="tabular">{formatPrice(convert(a.price, currency, usdBrl), currency)}</span>
                       </span>
                       <button type="button" onClick={() => onRemoveAlert(a.id)} aria-label="Remover alerta" className="rounded p-1 text-muted hover:text-down">
                         <Trash2 size={14} />
@@ -284,7 +299,8 @@ export function AgentModal({ initialTab, initialQuestion, initialContext, coins,
                   {done.slice(0, 10).map((a) => (
                     <li key={a.id} className="flex items-center gap-3 rounded-lg px-3 py-1.5 text-xs text-muted">
                       <span className="flex-1">
-                        {a.base} {a.condition === 'above' ? '≥' : '≤'} {formatPrice(a.price, 'USD')} · {new Date(a.triggeredAt!).toLocaleString('pt-BR')}
+                        {a.base} {a.condition === 'above' ? '≥' : '≤'} {formatPrice(convert(a.price, currency, usdBrl), currency)} ·{' '}
+                        {new Date(a.triggeredAt!).toLocaleString('pt-BR')}
                       </span>
                       <button type="button" onClick={() => onRemoveAlert(a.id)} aria-label="Apagar" className="rounded p-1 hover:text-down">
                         <Trash2 size={13} />

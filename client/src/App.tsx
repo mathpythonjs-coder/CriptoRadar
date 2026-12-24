@@ -242,7 +242,7 @@ export default function App() {
           portfolioLabel={portfolioLabel}
         />
 
-        <main className="mx-auto grid max-w-[1920px] grid-cols-1 gap-5 px-3 py-4 sm:px-4 min-[1760px]:grid-cols-[minmax(0,1fr)_360px]">
+        <main className="mx-auto grid max-w-[1920px] grid-cols-1 gap-5 px-3 py-4 sm:px-4 min-[1400px]:grid-cols-[minmax(0,1fr)_340px]">
           <section className="min-w-0 space-y-4">
             {learnMode && showLearnBanner && (
               <div className="flex items-center gap-2.5 rounded-lg border border-line bg-card/70 px-3 py-2 text-xs">
@@ -292,13 +292,13 @@ export default function App() {
               />
             </div>
 
-            <p className="text-center text-[11px] text-muted">
+            <p className="text-center text-xs text-muted">
               Preços ao vivo: Binance (cada negócio) · 1h %: janela móvel de 60 min · 4h %, RSI e médias: candles de 1h (atualiza a cada 5 min) · Market cap e 7d:
               CoinGecko · Medo &amp; Ganância: alternative.me · Futuros: Binance Futures. Conteúdo informativo, não é recomendação de investimento.
             </p>
           </section>
 
-          <aside className="min-w-0 min-[1760px]:sticky min-[1760px]:top-[88px] min-[1760px]:h-[calc(100vh-130px)]">
+          <aside className="min-w-0 min-[1400px]:sticky min-[1400px]:top-[88px] min-[1400px]:h-[calc(100vh-130px)]">
             <NewsPanel onSelectArticle={setSelectedArticle} />
           </aside>
         </main>
@@ -312,7 +312,7 @@ export default function App() {
           binanceStatus={binanceStatus}
         />
 
-        <AlertToasts fired={fired} onDismiss={dismissFired} />
+        <AlertToasts fired={fired} currency={displayCurrency} usdBrl={usdBrl} onDismiss={dismissFired} />
 
         {selectedCoin && (
           <ChartModal
@@ -388,6 +388,8 @@ export default function App() {
             }
             coins={coins}
             alerts={alerts}
+            currency={displayCurrency}
+            usdBrl={usdBrl}
             onAddAlert={addAlert}
             onRemoveAlert={removeAlert}
             onClose={closeAgent}

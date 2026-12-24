@@ -11,7 +11,7 @@ interface ActionBarProps {
 }
 
 const WINDOWS: { id: TimeWindow; label: string }[] = [
-  { id: 'all', label: 'All' },
+  { id: 'all', label: 'Padrão' },
   { id: '1h', label: '1h' },
   { id: '4h', label: '4h' },
   { id: '24h', label: '24h' },

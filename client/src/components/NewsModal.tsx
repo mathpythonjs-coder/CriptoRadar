@@ -1,5 +1,6 @@
 import { Bot, ExternalLink, Newspaper, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useModalFocus } from '../hooks/useModalFocus';
 import { api } from '../lib/api';
 import { formatRelativeTime } from '../lib/format';
 import type { NewsArticle, NewsItem } from '../types';
@@ -13,17 +14,9 @@ interface NewsModalProps {
 export function NewsModal({ item, onExplainWithAgent, onClose }: NewsModalProps) {
   const [article, setArticle] = useState<NewsArticle | null>(null);
   const [loading, setLoading] = useState(true);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-    };
-  }, [onClose]);
+  useModalFocus(dialogRef, onClose);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,7 +72,7 @@ export function NewsModal({ item, onExplainWithAgent, onClose }: NewsModalProps)
       aria-modal="true"
       aria-label={title}
     >
-      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-2xl sm:rounded-2xl">
+      <div ref={dialogRef} className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-2xl sm:rounded-2xl">
         <header className="flex items-start gap-2.5 border-b border-line/70 p-4 sm:p-5">
           <Newspaper size={17} className="mt-1 shrink-0 text-accent" />
           <div className="min-w-0 flex-1">

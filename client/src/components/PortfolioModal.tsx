@@ -1,5 +1,6 @@
 import { LineChart, Plus, Trash2, Wallet, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useModalFocus } from '../hooks/useModalFocus';
 import type { PortfolioState } from '../hooks/usePortfolio';
 import { convert, formatPrice } from '../lib/format';
 import type { CoinView, Currency } from '../types';
@@ -32,20 +33,29 @@ export function PortfolioModal({
 }: PortfolioModalProps) {
   const [symbol, setSymbol] = useState(coins[0]?.symbol ?? 'BTCUSDT');
   const [amountInput, setAmountInput] = useState('');
-  const [investedInput, setInvestedInput] = useState(
-    portfolio.investedBrl > 0 ? String(portfolio.investedBrl).replace('.', ',') : '',
-  );
+  const [amountError, setAmountError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const [investedInput, setInvestedInput] = useState(() => {
+    const val =
+      currency === 'BRL'
+        ? portfolio.investedBrl
+        : usdBrl && usdBrl > 0
+          ? Number((portfolio.investedBrl / usdBrl).toFixed(2))
+          : 0;
+    return val > 0 ? String(val).replace('.', ',') : '';
+  });
+
+  useModalFocus(dialogRef, onClose);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-    };
-  }, [onClose]);
+    const val =
+      currency === 'BRL'
+        ? portfolio.investedBrl
+        : usdBrl && usdBrl > 0
+          ? Number((portfolio.investedBrl / usdBrl).toFixed(2))
+          : 0;
+    setInvestedInput(val > 0 ? String(val).replace('.', ',') : '');
+  }, [currency, portfolio.investedBrl, usdBrl]);
 
   const rows = useMemo(() => {
     const bySymbol = new Map(coins.map((c) => [c.symbol, c]));
@@ -76,13 +86,22 @@ export function PortfolioModal({
   const handleInvestedChange = (raw: string) => {
     setInvestedInput(raw);
     const n = Number(raw.replace(',', '.'));
-    onSetInvestedBrl(Number.isFinite(n) && n >= 0 ? n : 0);
+    if (!Number.isFinite(n) || n < 0) {
+      onSetInvestedBrl(0);
+      return;
+    }
+    const brlValue = currency === 'BRL' ? n : usdBrl && usdBrl > 0 ? n * usdBrl : 0;
+    onSetInvestedBrl(brlValue);
   };
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     const amount = Number(amountInput.replace(',', '.'));
-    if (!Number.isFinite(amount) || amount <= 0) return;
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setAmountError('Informe uma quantidade maior que zero.');
+      return;
+    }
+    setAmountError(null);
     onUpsertHolding(symbol, amount);
     setAmountInput('');
   };
@@ -95,7 +114,7 @@ export function PortfolioModal({
       aria-modal="true"
       aria-label="Minha Carteira"
     >
-      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-2xl sm:rounded-2xl">
+      <div ref={dialogRef} className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-2xl sm:rounded-2xl">
         <header className="flex items-center gap-2.5 border-b border-line/70 px-4 py-3 sm:px-5">
           <Wallet size={18} className="text-accent" />
           <div className="flex-1">
@@ -123,18 +142,20 @@ export function PortfolioModal({
             </div>
 
             <div className="p-3.5">
-              <label className="block text-[11px] text-muted">Total investido (R$ do bolso)</label>
-              <div className="mt-1 flex items-center rounded-md border border-line bg-card px-2.5 py-1 focus-within:border-accent">
-                <span className="mr-2 text-xs text-muted">R$</span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={investedInput}
-                  onChange={(e) => handleInvestedChange(e.target.value)}
-                  placeholder="Ex.: 35,00"
-                  className="w-full bg-transparent text-sm font-semibold text-text outline-none placeholder:text-muted/60"
-                />
-              </div>
+              <label className="block text-[11px] text-muted">
+                Total investido ({currency === 'BRL' ? 'R$ do bolso' : 'US$ do bolso'})
+                <span className="mt-1 flex items-center rounded-md border border-line bg-card px-2.5 py-1 focus-within:border-accent">
+                  <span className="mr-2 text-xs text-muted">{currency === 'BRL' ? 'R$' : 'US$'}</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={investedInput}
+                    onChange={(e) => handleInvestedChange(e.target.value)}
+                    placeholder={currency === 'BRL' ? 'Ex.: 35,00' : 'Ex.: 6.20'}
+                    className="w-full bg-transparent text-sm font-semibold text-text outline-none placeholder:text-muted/60"
+                  />
+                </span>
+              </label>
             </div>
 
             <div className="p-3.5">
@@ -237,40 +258,46 @@ export function PortfolioModal({
           )}
 
           {/* Formulário adicionar/atualizar */}
-          <form onSubmit={handleAdd} className="flex flex-wrap items-end gap-2 rounded-xl border border-line bg-bg/40 p-3">
-            <label className="min-w-[130px] flex-1 text-[11px] text-muted">
-              Moeda
-              <select
-                value={symbol}
-                onChange={(e) => setSymbol(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs font-medium text-text outline-none focus:border-accent"
+          <form onSubmit={handleAdd} className="space-y-2 rounded-xl border border-line bg-bg/40 p-3">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="min-w-[130px] flex-1 text-[11px] text-muted">
+                Moeda
+                <select
+                  value={symbol}
+                  onChange={(e) => setSymbol(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs font-medium text-text outline-none focus:border-accent"
+                >
+                  {coins.map((c) => (
+                    <option key={c.symbol} value={c.symbol}>
+                      {c.base} — {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="min-w-[150px] flex-1 text-[11px] text-muted">
+                Quantidade que você tem
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={amountInput}
+                  onChange={(e) => {
+                    setAmountInput(e.target.value);
+                    if (amountError) setAmountError(null);
+                  }}
+                  placeholder="Ex.: 0,00006817"
+                  className="mt-1 w-full rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs text-text outline-none focus:border-accent placeholder:text-muted/60"
+                />
+              </label>
+
+              <button
+                type="submit"
+                className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-bg transition-opacity hover:opacity-90"
               >
-                {coins.map((c) => (
-                  <option key={c.symbol} value={c.symbol}>
-                    {c.base} — {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="min-w-[150px] flex-1 text-[11px] text-muted">
-              Quantidade que você tem
-              <input
-                type="text"
-                inputMode="decimal"
-                value={amountInput}
-                onChange={(e) => setAmountInput(e.target.value)}
-                placeholder="Ex.: 0,00006817"
-                className="mt-1 w-full rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs text-text outline-none focus:border-accent placeholder:text-muted/60"
-              />
-            </label>
-
-            <button
-              type="submit"
-              className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-bg transition-opacity hover:opacity-90"
-            >
-              <Plus size={14} /> Salvar moeda
-            </button>
+                <Plus size={14} /> Salvar moeda
+              </button>
+            </div>
+            {amountError && <p className="text-xs text-down">{amountError}</p>}
           </form>
         </div>
       </div>

@@ -78,12 +78,12 @@ export function MarketStatusCards({ overview, overviewLoading, trending, currenc
             </div>
             <div className="grid grid-cols-2 gap-3 border-t border-line/60 pt-2.5 text-sm">
               <div>
-                <p className="text-[10px] text-muted">Market Cap Global</p>
+                <p className="text-[11px] text-muted">Market Cap Global</p>
                 <p className="tabular font-semibold leading-tight">{formatCompactMoney(convert(global?.marketCapUsd, currency, usdBrl), currency)}</p>
                 <ChangeBadge value={global?.marketCapChange24h} className="text-[11px]" />
               </div>
               <div className="border-l border-line/60 pl-3">
-                <Term term="dominance" className="text-[10px] text-muted">
+                <Term term="dominance" className="text-[11px] text-muted">
                   Dominância BTC
                 </Term>
                 <p className="tabular font-semibold leading-tight">{global ? `${global.btcDominance.toFixed(1).replace('.', ',')}%` : '—'}</p>
@@ -108,7 +108,7 @@ export function MarketStatusCards({ overview, overviewLoading, trending, currenc
                   </>
                 )}
               </div>
-              <p className="mt-1 text-[10px] text-muted">
+              <p className="mt-1 text-xs text-muted">
                 {alt ? `${alt.label} · ${alt.outperformers}/${alt.total} altcoins à frente do BTC em 7d` : 'Bitcoin ← → Altcoins'}
               </p>
             </div>
@@ -120,7 +120,7 @@ export function MarketStatusCards({ overview, overviewLoading, trending, currenc
       <Card
         title={<Term term="momentum">Em Destaque</Term>}
         icon={<Flame size={16} />}
-        action={<span className="text-[10px] text-muted">ao vivo</span>}
+        action={<span className="text-[11px] text-muted">ao vivo</span>}
       >
         {trending.length === 0 ? (
           <ul className="space-y-2 px-2 pt-1" aria-label="Carregando destaques">
@@ -152,14 +152,14 @@ export function MarketStatusCards({ overview, overviewLoading, trending, currenc
                       {formatPrice(convert(coin.ticker?.price, currency, usdBrl), currency)}
                     </span>
                     <ChangeBadge value={coin.change1h} className="w-16 justify-end text-xs" />
-                    <span className={`w-[68px] rounded-full px-2 py-0.5 text-center text-[10px] font-semibold ${s.className}`}>{s.label}</span>
+                    <span className={`w-[72px] rounded-full px-2 py-0.5 text-center text-[11px] font-semibold ${s.className}`}>{s.label}</span>
                   </button>
                 </li>
               );
             })}
           </ul>
         )}
-        <p className="mt-auto pt-2 text-[10px] text-muted">Variação de 1h · força = momento ponderado pelo volume</p>
+        <p className="mt-auto pt-2 text-xs text-muted">Variação de 1h · força = momento ponderado pelo volume</p>
       </Card>
 
       {/* 3. Futuros */}
@@ -198,19 +198,19 @@ export function MarketStatusCards({ overview, overviewLoading, trending, currenc
             </div>
             <div className="grid grid-cols-2 gap-3 border-t border-line/60 pt-2.5 text-xs">
               <div>
-                <Term term="openInterest" className="text-[10px] text-muted">
+                <Term term="openInterest" className="text-[11px] text-muted">
                   Open Interest
                 </Term>
                 <p className="tabular font-semibold">{formatCompactMoney(convert(fut.openInterestUsd, currency, usdBrl), currency)}</p>
               </div>
               <div className="border-l border-line/60 pl-3">
-                <p className="text-[10px] text-muted">Volume 24h</p>
+                <p className="text-[11px] text-muted">Volume 24h</p>
                 <p className="tabular font-semibold">{formatCompactMoney(convert(fut.volume24hUsd, currency, usdBrl), currency)}</p>
               </div>
             </div>
           </div>
         )}
-        <p className="mt-2 text-[10px] text-muted">Binance Futures · últimas 2h em barras de 5 min · atualiza a cada 30s</p>
+        <p className="mt-2 text-xs text-muted">Binance Futures · últimas 2h em barras de 5 min · atualiza a cada 30s</p>
       </Card>
 
       {/* 4. Pulso */}
@@ -225,7 +225,7 @@ export function MarketStatusCards({ overview, overviewLoading, trending, currenc
                   <Newspaper size={12} className="text-accent" />
                   <span className="font-semibold text-accent">{pulse.source}</span>
                   <span className="text-muted">· {formatRelativeTime(pulse.publishedAt)}</span>
-                  <span className={`ml-auto rounded px-1.5 py-0.5 text-[10px] font-semibold ${SENTIMENT_STYLE[pulse.sentiment].className}`}>
+                  <span className={`ml-auto rounded px-1.5 py-0.5 text-[11px] font-semibold ${SENTIMENT_STYLE[pulse.sentiment].className}`}>
                     {SENTIMENT_STYLE[pulse.sentiment].label}
                   </span>
                 </div>

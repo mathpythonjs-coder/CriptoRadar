@@ -15,12 +15,12 @@ export function NewsPanel({ onSelectArticle }: { onSelectArticle?: (item: NewsIt
   );
 
   return (
-    <section className="flex h-full max-h-[560px] flex-col overflow-hidden rounded-xl border border-line/80 bg-card min-[1760px]:max-h-none">
+    <section className="flex h-full max-h-[560px] flex-col overflow-hidden rounded-xl border border-line/80 bg-card min-[1400px]:max-h-none">
       <header className="flex items-center gap-2 border-b border-line/60 px-4 py-3">
         <Newspaper size={16} className="text-accent" />
         <div className="flex-1">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-text/90">Notícias do Mercado</h2>
-          <p className="text-[11px] text-muted">
+          <p className="text-xs text-muted">
             {data ? `Atualizado às ${formatClock(data.updatedAt)} · a cada 5 min` : 'Carregando fontes...'}
           </p>
         </div>

@@ -83,8 +83,15 @@ const CryptoRow = memo(
     const t = coin.ticker;
     return (
       <tr
+        tabIndex={0}
         onClick={() => onSelect(coin.symbol)}
-        className="group cursor-pointer border-b border-line/60 text-right text-[13px] transition-colors hover:bg-card-hover/50 2xl:text-sm"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onSelect(coin.symbol);
+          }
+        }}
+        className="group cursor-pointer border-b border-line/60 text-right text-[13px] transition-colors hover:bg-card-hover/50 focus-visible:bg-card-hover/60 focus-visible:outline-none 2xl:text-sm"
       >
         <td className="py-3 pl-2 pr-1 text-center">
           <button

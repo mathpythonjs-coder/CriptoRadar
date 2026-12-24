@@ -40,10 +40,10 @@ export function Header({
     <header className="sticky top-0 z-40 border-b border-line/80 bg-bg/95 backdrop-blur">
       <div className="mx-auto flex max-w-[1920px] flex-wrap items-center gap-x-5 gap-y-2.5 px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <Activity size={18} className="text-accent" />
           <span className="text-base font-bold tracking-tight">
             Cripto<span className="text-accent">Radar</span>
           </span>
+          <Activity size={16} className="text-accent" aria-hidden="true" />
         </div>
 
         <div className="flex items-center gap-2 text-xs text-muted" aria-live="polite">
